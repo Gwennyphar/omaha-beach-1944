@@ -1823,9 +1823,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyT" && !spieler.imBoot && (spieler.verwundet || spieler.leben < 60)) wechsleSoldat(false);
   if (e.code === "Space") {
     if (spieler.amNetz) lasseNetzLos();
-    else if (spieler.anBord) ueberspringeEinstieg();
     else if (spieler.imBoot && rampeUnten && Math.abs(spieler.bx) > 0.8) springeUeberBord();
-    else if (spieler.imBoot && !rampeUnten) bootZeit = Math.max(bootZeit, FAHRT - 8);
     else if (spieler.amBoden) { spieler.vy = 4.6; spieler.amBoden = false; }
   }
 });
@@ -2705,7 +2703,6 @@ function bewegeBoot(dt) {
   // Durchsagen des Bootsführers: gesprochen und als Untertitel
   const sage = (en, de, n = 4) => { ruf([en], 2); melde(de, n); };
   if (um(4)) sage("Three hours to the beach. Keep your heads down!", "„Drei Stunden bis zum Strand. Köpfe unten lassen!“ – die See ist rau, viele werden seekrank.", 5);
-  if (um(12)) melde("Leertaste: Fahrt abkürzen", 3);
   if (um(FAHRT / 3)) sage("Two hours!", "„Noch zwei Stunden!“");
   if (um(FAHRT * 2 / 3)) sage("One more hour! Check your weapons!", "„Noch eine Stunde! Waffen prüfen!“");
   if (um(FAHRT - 60)) sage("One minute! Heads down!", "„Noch eine Minute! Köpfe runter!“");
@@ -3454,11 +3451,6 @@ function lasseNetzLos() {
   if (fall > 2.2 || sinkt) { schaden(fall > 2.2 ? 22 : 12, "Hart ins Boot gestürzt."); melde(sinkt ? "Das Boot sackte gerade weg – hart aufgeschlagen, aber drin." : "Zu hoch losgelassen – hart aufgeschlagen, aber drin.", 3); }
   else melde("Im Boot. Gleich legt ihr ab.", 2.5);
   bootZeit = 0; zeigeZiel();
-}
-function ueberspringeEinstieg() {
-  if (!spieler.anBord) return;
-  spieler.anBord = false; spieler.amNetz = null; spieler.imBoot = true; spieler.bx = 0.7; spieler.bz = 0.4; bootZeit = 0;
-  melde("Einstieg übersprungen – du sitzt im Boot.", 2); zeigeZiel();
 }
 // Seitlich über die Bordwand ins Wasser – wie viele, die nicht durch das MG-Feuer an der Rampe wollten
 function springeUeberBord() {
