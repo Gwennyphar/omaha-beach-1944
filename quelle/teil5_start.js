@@ -256,6 +256,32 @@ if (TEST) {
     bootZeit = FAHRT + 300; sim(0.2); a.push("5 min (12 Uhr) " + " ertrunken " + VERWUNDETE.filter(v => v.ertrunken).length + "/" + VERWUNDETE.length + " " + PEGEL.toFixed(2));
     setTimeout(() => document.title = "FLUT " + a.join(" | ") + " | rampenminen " + PFAHLMINEN.length, 50);
   }
+  // Gangarten: je 2 s vorwärts, gemessen wird die Strecke und die Augenhöhe
+  if (param.has("gangtest")) {
+    springe(2); unverwundbar = true; spieler.yaw = 0; const a = [];
+    const lauf = (name, setze) => { const z0 = spieler.z; tasten.KeyW = true; setze(true); sim(2); a.push(name + " " + ((z0 - spieler.z) / 2).toFixed(1) + " m/s auge " + (auge() - spieler.fuss).toFixed(2)); setze(false); tasten.KeyW = false; sim(0.5); };
+    lauf("gehen", () => {}); lauf("rennen", (an) => { tasten.ShiftLeft = an; }); lauf("hocke", (an) => { tasten.KeyC = an; });
+    lauf("gebueckt", (an) => { tasten.KeyC = an; tasten.ShiftLeft = an; });
+    lauf("links gebueckt", (an) => { if (an) window.dispatchEvent(new KeyboardEvent("keydown", {code: "Numpad0"})); tasten.ShiftRight = an; if (!an) window.dispatchEvent(new KeyboardEvent("keydown", {code: "Numpad0"})); });
+    window.dispatchEvent(new KeyboardEvent("keydown", {code: "Numpad2"})); lauf("robben", () => {});
+    setTimeout(() => document.title = "GANG " + a.join(" | ") + " | liegt " + !!spieler.liegt, 50);
+  }
+  // Liegender Kamerad im Bild, von der Seite
+  if (param.has("liegebild")) {
+    springe(2); unverwundbar = true;
+    const gi = GIS.find(g => g.zustand !== "gefallen" && g.zustand !== "boot" && !g.abwesend && g.g.visible);
+    gi.x = 30; gi.z = -20; gi.zustand = "deckung"; gi.fest = true; gi.warte = 99; gi.ziele = []; gi.g.position.set(30, hoehe(30, -20), -20); gi.g.rotation.y = Math.PI;
+    spieler.x = 33.5; spieler.z = -20.5; spieler.fuss = hoehe(33.5, -20.5); spieler.yaw = Math.PI / 2; spieler.pitch = -0.3;
+  }
+  // Lage der Kameraden: wie viele stehen, knien, liegen?
+  if (param.has("lagetest")) {
+    springe(+param.get("lagetest") || 3); unverwundbar = true; sim(8);
+    const zaehl = () => { const z = {}; for (const gi of GIS) if (gi.zustand === "deckung") z[gi.lage || "?"] = (z[gi.lage || "?"] || 0) + 1; return JSON.stringify(z); };
+    const a = ["mit Gegnern " + zaehl()];
+    for (const f of FEINDE) if (f.lebt) { f.lebt = false; f.g.visible = false; }
+    sim(3); a.push("ohne Gegner " + zaehl());
+    setTimeout(() => document.title = "LAGE " + a.join(" | "), 50);
+  }
   // Stielgranaten: im Graben auf 15 m an einen Schützen heran
   if (param.has("stieltest")) {
     springe(5); unverwundbar = true; const f = FEINDE.find(q => q.gruppe === "graben" && q.lebt && q.art === "gewehr");

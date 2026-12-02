@@ -368,6 +368,7 @@ function neuerTrupp(n) {
   return gesetzt;
 }
 function wiederAufstehen() {
+  spieler.liegt = false; spieler.duckFest = false;
   if (spieler.amMG) verlasseMG();
   spieler.leben = 100; spieler.letzterTreffer = 99; spieler.vy = 0; spieler.verwundet = false; spieler.verbunden = false;
   if (rueckkehr) { spieler.x = rueckkehr.x; spieler.z = rueckkehr.z; }
@@ -449,7 +450,7 @@ addEventListener("keydown", (e) => {
   // Schiessen auch ueber die Tastatur: Strg oder Eingabe; am MG Dauerfeuer, solange gedrueckt
   if (e.code === "ControlLeft" || e.code === "ControlRight" || e.code === "Enter") { e.preventDefault(); tasten.Feuer = true; feuerHalten = true; }
   // Für Linkshänder (Maus links, Pfeiltasten rechts): alles auch auf dem Block über den Pfeiltasten
-  const alias = {Delete: "KeyE", End: "KeyR", PageDown: "KeyG", Home: "KeyQ", PageUp: "KeyH", Backspace: "KeyT", NumpadDecimal: "KeyB"}[e.code];
+  const alias = {Delete: "KeyE", End: "KeyR", PageDown: "KeyG", Home: "KeyQ", PageUp: "KeyH", Backspace: "KeyT", NumpadDecimal: "KeyB", Numpad2: "KeyV"}[e.code];
   if (alias) { e.preventDefault(); return window.dispatchEvent(new KeyboardEvent("keydown", {code: alias})); }
   if (e.code === "KeyR") ladeNach();
   // Fernglas M3: an- und absetzen
@@ -462,6 +463,15 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyE") aktion();
   if (e.code === "KeyH") verbinde();
   if (e.code === "KeyT" && !spieler.imBoot && (spieler.verwundet || spieler.leben < 60)) wechsleSoldat(false);
+  if (e.code === "KeyV" && !spieler.imBoot && !spieler.amNetz && !spieler.anBord && !spieler.amMG) {
+    if (!spieler.liegt && PEGEL - hoehe(spieler.x, spieler.z) > 0.25) melde("Hier ist es zu tief zum Hinlegen.", 1.5);
+    else spieler.liegt = !spieler.liegt;
+  }
+  if (spieler.liegt && e.code === "KeyC") spieler.liegt = false;
+  // Für Linkshänder: 0 im Ziffernblock und Einfg schalten das Ducken an und aus – so bleibt die Hand frei für Pfeiltasten und rechte Umschalt
+  if (e.code === "Numpad0" || e.code === "Insert") { if (spieler.liegt) { spieler.liegt = false; spieler.duckFest = true; } else spieler.duckFest = !spieler.duckFest; }
+  if (e.code === "KeyV" || (e.code === "Space" && !spieler.imBoot)) spieler.duckFest = false;
+  if (e.code === "Space" && spieler.liegt) { spieler.liegt = false; return; }
   if (e.code === "Space") {
     if (spieler.amNetz) lasseNetzLos();
     else if (spieler.imBoot && rampeUnten) springeUeberBord();
@@ -526,7 +536,7 @@ function schiesse() {
   // Eigenbeschuss: steht ein Kamerad vor dem Ziel, trifft es ihn
   for (const gi of GIS) {
     if (gi.zustand === "gefallen" || gi.zustand === "boot" || gi.abwesend || !gi.g.visible) continue;
-    const t = treffeFigur(o, r, {g: gi.g, geduckt: gi.zustand === "deckung" ? 1 : 0}, bt);
+    const t = treffeFigur(o, r, {g: gi.g, liegt: gi.flach && gi.zustand === "deckung" || gi.hinwerfen > 0, geduckt: gi.zustand === "deckung" ? 1 : 0}, bt);
     if (t !== null && t < bt) { bt = t; bester = null; freund = gi; }
   }
   if (freund) toeteGI(freund, "schuss");
@@ -587,7 +597,7 @@ function treffeFigur(o, r, f, weit) {
   for (const t of [(-b - Math.sqrt(D)) / (2 * a), (-b + Math.sqrt(D)) / (2 * a)]) {
     if (t < 0 || t > weit) continue;
     const y = o.y + r.y * t - p.y;
-    if (y > 0 && y < (f.fall > 0 ? 0.4 : f.geduckt > 0 ? 1.1 : 1.85)) return t;
+    if (y > 0 && y < (f.fall > 0 || f.liegt || (f.gruppe === "gegen" && f.geduckt > 0) ? 0.45 : f.geduckt > 0 ? 1.1 : 1.85)) return t;
   }
   return null;
 }
@@ -670,11 +680,13 @@ function explosion(x, y, z, staerke, typ) {
   for (const gi of GIS) {
     if (gi.zustand === "gefallen" || gi.zustand === "boot" || gi.abwesend || !gi.g.visible) continue;
     const gp = gi.g.position;
-    if (Math.hypot(gp.x - x, gp.z - z) < radius * (typ === "einschlag" ? 0.45 : 0.7) && frei(x, y + 0.4, z, gp.x, gp.y + 1.2, gp.z)) toeteGI(gi, typ, x, z);
+    const dgi = Math.hypot(gp.x - x, gp.z - z);
+    if (dgi < radius * (typ === "einschlag" ? 0.45 : 0.7) && frei(x, y + 0.4, z, gp.x, gp.y + 1.2, gp.z)) toeteGI(gi, typ, x, z);
+    else if (dgi < radius * 2.5) gi.bedroht = 4;
   }
   if (nah < radius + 2 && frei(x, y + 0.4, z, spieler.x, auge() - 0.5, spieler.z)) {
     let wucht = (1 - nah / (radius + 2)) * 130;
-    if (typ === "smine") wucht *= spieler.hocke > 0.5 ? 0.45 : 1.6;
+    if (typ === "smine") wucht *= spieler.liegt ? 0.25 : spieler.hocke > 0.5 ? 0.45 : 1.6;
     if (typ === "mine" && nah < 1.5) wucht = 200;
     todesKnall = {x, z, typ, zeit: laufzeit};
     schaden(wucht, typ === "stiel" ? "Eine deutsche Stielgranate ist neben dir detoniert." : typ === "granate" ? "Deine eigene Granate lag zu nah." : typ === "smine" ? "Eine S-Mine ist neben dir hochgesprungen." : typ === "mine" ? "Eine Tellermine ist neben dir hochgegangen." : "Ein Einschlag direkt neben dir.");
@@ -741,10 +753,16 @@ function umgehe(wer, liste, x, z, bewegt, soll, dt) {
 function sucheZielGI(mund) {
   const kandidaten = GIS.filter(gi => (gi.zustand === "lauf" || gi.zustand === "deckung") && !gi.abwesend && gi.g.visible);
   for (let n = 0; n < 4 && kandidaten.length; n++) {
-    const gi = kandidaten.splice(Math.floor(zufall() * kandidaten.length), 1)[0], p = gi.g.position, h = gi.zustand === "deckung" ? 0.8 : 1.3;
+    const gi = kandidaten.splice(Math.floor(zufall() * kandidaten.length), 1)[0], p = gi.g.position, h = gi.flach && gi.zustand === "deckung" || gi.hinwerfen > 0 ? 0.35 : gi.zustand === "deckung" ? 0.8 : 1.3;
     if (Math.hypot(p.x - mund.x, p.z - mund.z) < 200 * umgebung.sicht && frei(mund.x, mund.y, mund.z, p.x, p.y + h, p.z) && !rauchVerdeckt(mund.x, mund.y, mund.z, p.x, p.y + h, p.z)) return gi;
   }
   return null;
+}
+// Nächster lebender Gegner im Umkreis (für die Lagebeurteilung der Kameraden)
+function naechsterFeind(x, z, weit) {
+  let best = null, bd = weit;
+  for (const f of FEINDE) { if (!f.lebt || f.versteckt) continue; const d = Math.hypot(f.g.position.x - x, f.g.position.z - z); if (d < bd) { bd = d; best = f; } }
+  return best;
 }
 function laufeFeind(f, dt) {
   const g = f.g, ziel = f.weg[0], dx = ziel.x - g.position.x, dz = ziel.z - g.position.z, d = Math.hypot(dx, dz);
@@ -1186,13 +1204,13 @@ function nachExplosion(g, p) {
 // Trefferchance eines Schusses auf den Spieler je nach Entfernung und Haltung
 function trefferChance(d) {
   let p = 0.85 * Math.max(0.02, Math.min(0.22, 0.22 - d * 0.001));
-  if (spieler.hocke > 0.5) p *= 0.55;
+  if (spieler.liegt) p *= 0.3; else if (spieler.hocke > 0.5) p *= 0.55;
   if (spieler.rennt) p *= 0.55; else if (spieler.laeuft) p *= 0.8;
   if (spieler.fuss < -0.6) p *= 0.7;
   return p * (0.55 + 0.45 * Math.min(1, umgebung.sicht)) * (spieler.veteran ? 0.8 : 1);
 }
 function bewegeFeinde(dt) {
-  const ziel = new THREE.Vector3(spieler.x, auge() - 0.35, spieler.z);
+  const ziel = new THREE.Vector3(spieler.x, Math.max(auge() - 0.35, spieler.fuss + 0.25), spieler.z);
   beurteileLage();
   for (const f of FEINDE) {
     const g = f.g;
@@ -1226,7 +1244,7 @@ function bewegeFeinde(dt) {
 
     // Hingeworfen: abwarten, dann vielleicht die Stellung wechseln
     if (f.geduckt > 0) {
-      f.geduckt -= dt; bewegeSoldat(g, 0, 0, "hocke"); f.sicht = 0;
+      f.geduckt -= dt; bewegeSoldat(g, 0, 0, f.gruppe === "gegen" ? "liegt" : "hocke"); f.sicht = 0;
       if (f.geduckt <= 0 && f.wechsel) { f.wechsel = false; const fx = g.position.x + (zufall() < 0.5 ? -1 : 1) * (4 + zufall() * 5); f.weg = [{x: Math.max(-110, Math.min(120, fx)), z: GRABEN_Z + 1}]; f.tempo = 3.6; }
       continue;
     }
@@ -1269,9 +1287,10 @@ function bewegeFeinde(dt) {
       const gi = f.zielGI;
       if (gi && gi.zustand !== "gefallen") {
         const p = gi.g.position, dd = Math.hypot(p.x - mund.x, p.z - mund.z);
-        const chance = trefferChance(dd) * (mg ? 0.26 : 1) * (gi.zustand === "deckung" ? 0.35 : 1) * (gi.veteran ? 0.6 : 1);
+        const chance = trefferChance(dd) * (mg ? 0.26 : 1) * (gi.flach && gi.zustand === "deckung" || gi.hinwerfen > 0 ? 0.2 : gi.zustand === "deckung" ? 0.35 : 1) * (gi.veteran ? 0.6 : 1);
         if (zufall() < chance) { toeteGI(gi, "feind"); if (mg) leuchtspur(mund, new THREE.Vector3(p.x, p.y + 1.2, p.z)); }
-        else { const q = new THREE.Vector3(p.x + (zufall() - 0.5) * 3, 0, p.z + (zufall() - 0.5) * 3); q.y = Math.max(hoehe(q.x, q.z), 0.05); einschlag(q.x, q.y, q.z, q.y <= 0.1 && q.z > 35 ? "wasser" : "erde"); if (mg) leuchtspur(mund, q); }
+        else { gi.bedroht = 4; if (gi.zustand === "lauf" && !(gi.hinwerfen > 0) && zufall() < 0.5) gi.hinwerfen = 1.2 + zufall() * 2.5;
+          const q = new THREE.Vector3(p.x + (zufall() - 0.5) * 3, 0, p.z + (zufall() - 0.5) * 3); q.y = Math.max(hoehe(q.x, q.z), 0.05); einschlag(q.x, q.y, q.z, q.y <= 0.1 && q.z > 35 ? "wasser" : "erde"); if (mg) leuchtspur(mund, q); }
         continue;
       }
     }
@@ -1394,11 +1413,25 @@ function bewegeGIs(dt) {
     if (gi.zustand === "deckung") {
       // Kurz hochkommen, zielen, schiessen, wieder abtauchen
       gi.zielt = Math.max(0, (gi.zielt || 0) - dt);
-      bewegeSoldat(g, gi.phase, 0, gi.zielt > 0 ? "zielen" : "hocke");
+      // Lage beurteilen (knapp jede Sekunde): kein Gegner mehr – aufstehen; Deckung reicht kniend – knien;
+      // sonst flach hinlegen. Unter Beschuss sofort flach, wenn die Deckung kniend nicht reicht. Im Wasser nicht hinlegen.
+      if (gi.bedroht > 0) gi.bedroht -= dt;
+      gi.lageZeit = (gi.lageZeit || 0) - dt;
+      const nass = PEGEL - hoehe(gi.x, gi.z) > 0.2;
+      if (gi.lageZeit <= 0) {
+        gi.lageZeit = 0.8 + zufall() * 0.6;
+        const f = naechsterFeind(gi.x, gi.z, 220 * umgebung.sicht);
+        if (!f) gi.lage = gi.bedroht > 0 ? "hocke" : "steh";
+        else { const fp = f.g.position, hy = g.position.y; gi.lage = frei(gi.x, hy + 1.0, gi.z, fp.x, fp.y + 1.4, fp.z) ? "liegt" : "hocke"; }
+      }
+      if (gi.lage === "steh" && gi.bedroht > 0) gi.lage = "liegt";
+      if (nass && gi.lage === "liegt") gi.lage = "hocke";
+      gi.flach = gi.lage === "liegt";
+      bewegeSoldat(g, gi.phase, 0, gi.flach ? "liegt" : gi.zielt > 0 ? "zielen" : gi.lage === "steh" ? "steh" : "hocke");
       gi.schuss -= dt;
       if (gi.schuss <= 0 && gi.z < 30) {
         gi.schuss = 2.5 + zufall() * 3.5;
-        const auge3 = new THREE.Vector3(gi.x, g.position.y + 1.5, gi.z);
+        const auge3 = new THREE.Vector3(gi.x, g.position.y + (gi.flach ? 0.45 : 1.5), gi.z);
         const ziel = FEINDE.filter(f => f.lebt && f.art !== "crew" && Math.hypot(f.g.position.x - gi.x, f.g.position.z - gi.z) < 170).sort(() => zufall() - 0.5).find(f => frei(auge3.x, auge3.y, auge3.z, f.g.position.x, f.g.position.y + 1.5, f.g.position.z));
         if (ziel) {
           const fp = ziel.g.position, d = Math.hypot(fp.x - gi.x, fp.z - gi.z);
@@ -1428,7 +1461,10 @@ function bewegeGIs(dt) {
     if (d < 0.5) { gi.ziele.shift(); gi.zustand = "deckung"; gi.warte = z.bleib ? 999 : 1.5 + zufall() * 2.5; gi.fest = !!z.bleib; continue; }
     if (gi.z < -60) for (const m of MINEN) if (m.scharf && Math.hypot(m.x - gi.x, m.z - gi.z) < 0.7) { loeseMineAus(m, false); gi.zustand = "gefallen"; zerfetze(g, m.x, m.z); break; }
     if (gi.zustand === "gefallen") continue;
-    const tiefe = gi.z > -55 ? PEGEL - hoehe(gi.x, gi.z) : 0, unterFeuer = gi.z < 75 && !sieg, tempo = (unterFeuer ? 5.3 : 4.2) * (tiefe > 0.3 ? Math.max(0.35, 1 - tiefe * 0.45) : 1);
+    const tiefe = gi.z > -55 ? PEGEL - hoehe(gi.x, gi.z) : 0, unterFeuer = gi.z < 75 && !sieg;
+    if (gi.hinwerfen > 0) gi.hinwerfen -= dt;
+    const robbt = gi.hinwerfen > 0 && tiefe < 0.2;
+    const tempo = robbt ? 0.9 : (unterFeuer ? 5.3 : 4.2) * (tiefe > 0.3 ? Math.max(0.35, 1 - tiefe * 0.45) : 1);
     // Kleine Haken statt schnurgerade: jeder läuft seine eigene Linie
     const quer = Math.sin(laufzeit * 1.7 + gi.phase * 0.3 + gi.i) * 0.45;
     const ax = gi.x, az = gi.z;
@@ -1436,7 +1472,7 @@ function bewegeGIs(dt) {
     umgehe(gi, gi.ziele, gi.x, gi.z, Math.hypot(gi.x - ax, gi.z - az), tempo * dt, dt);
     gi.phase += dt * tempo * 2.4;
     g.position.set(gi.x, Math.max(hoehe(gi.x, gi.z), PEGEL - 1.4), gi.z); g.rotation.y = Math.atan2(dx, dz);
-    bewegeSoldat(g, gi.phase, tempo, unterFeuer && tiefe < 0.7 ? "sprung" : "lauf");
+    bewegeSoldat(g, gi.phase, tempo, robbt ? "liegt" : unterFeuer && tiefe < 0.7 ? "sprung" : "lauf");
   }
 }
 
@@ -1598,7 +1634,13 @@ function bewegeSpieler(dt) {
   // Im Boot dicht gedrängt und geduckt; W/↑ = aufstehen und über die Bordwand schauen (wie vorher)
   const stehtImBoot = tasten.KeyW || tasten.ArrowUp;
   // Ist die Klappe offen, hebt man den Kopf nur bis auf Höhe des Rampenfensters
-  const hockeSoll = tasten.KeyC || tasten.Numpad0 || tasten.Insert || spieler.kotzt > 0 ? 1 : spieler.imBoot && !rampeUnten && !stehtImBoot ? (BOOT.klappeOffen ? 0.5 : 1) : 0;
+  const duckTaste = tasten.KeyC || spieler.duckFest, umschalt = tasten.ShiftLeft || tasten.ShiftRight;
+  const bewegt = tasten.KeyW || tasten.ArrowUp || tasten.KeyS || tasten.ArrowDown || tasten.KeyA || tasten.ArrowLeft || tasten.KeyD || tasten.ArrowRight;
+  // Im Wasser oder im Boot kann man nicht liegen
+  if (spieler.liegt && (spieler.imBoot || spieler.amNetz || spieler.anBord || spieler.amMG || PEGEL - hoehe(spieler.x, spieler.z) > 0.25)) { spieler.liegt = false; if (!spieler.imBoot) melde("Zu tief zum Liegen – hoch!", 1.5); }
+  // Geduckt rennen: gebückt wie die Kameraden, schneller als in der Hocke
+  spieler.geducktRennt = !spieler.liegt && duckTaste && umschalt && bewegt && !zielen && !(REAL && spieler.verwundet) && !spieler.imBoot;
+  const hockeSoll = spieler.liegt ? 2.1 : duckTaste || spieler.kotzt > 0 ? (spieler.geducktRennt ? 0.6 : 1) : spieler.imBoot && !rampeUnten && !stehtImBoot ? (BOOT.klappeOffen ? 0.5 : 1) : 0;
   spieler.hocke += (hockeSoll - spieler.hocke) * Math.min(1, dt * 10);
   let vx = 0, vz = 0;
   if (tasten.KeyW || tasten.ArrowUp) { vx -= Math.sin(spieler.yaw); vz -= Math.cos(spieler.yaw); }
@@ -1606,7 +1648,7 @@ function bewegeSpieler(dt) {
   if (tasten.KeyA || tasten.ArrowLeft) { vx -= Math.cos(spieler.yaw); vz += Math.sin(spieler.yaw); }
   if (tasten.KeyD || tasten.ArrowRight) { vx += Math.cos(spieler.yaw); vz -= Math.sin(spieler.yaw); }
   const l = Math.hypot(vx, vz);
-  spieler.laeuft = l > 0; spieler.rennt = l > 0 && (tasten.ShiftLeft || tasten.ShiftRight) && spieler.hocke < 0.5 && !zielen && !(REAL && spieler.verwundet);
+  spieler.laeuft = l > 0; spieler.rennt = l > 0 && (tasten.ShiftLeft || tasten.ShiftRight) && spieler.hocke < 0.5 && !spieler.liegt && !zielen && !(REAL && spieler.verwundet);
 
   // Am Kletternetz: hinauf und hinunter
   if (spieler.amNetz) { netzBewegung(dt); return; }
@@ -1654,7 +1696,8 @@ function bewegeSpieler(dt) {
 
   // Tempo: Wasser bremst, ebenso steiles Gelände bergauf
   const tiefe = spieler.z > -55 && !spieler.anBord ? PEGEL - hoehe(spieler.x, spieler.z) : 0;
-  let tempo = spieler.hocke > 0.5 ? 2.2 : spieler.rennt ? 7.4 : 4.4;
+  // Robben 0,9 m/s, in der Hocke 2,2, gebückt rennen 5,3 (wie die Kameraden), gehen 4,4, rennen 7,4
+  let tempo = spieler.liegt ? 0.9 : spieler.geducktRennt ? 5.3 : spieler.hocke > 0.5 ? 2.2 : spieler.rennt ? 7.4 : 4.4;
   if (tiefe > 0.2) tempo *= Math.max(0.32, 1 - tiefe * 0.42);
   if (zielen) tempo *= 0.6;
   tempo *= 1 - 0.45 * verwundung();
@@ -1717,7 +1760,8 @@ function schritt(dt) {
 
   // Kamera, Rückstoß, Erschütterung
   ruckel = Math.max(0, ruckel - dt * 1.5);
-  const wackel = spieler.laeuft && spieler.amBoden ? Math.sin(laufzeit * (spieler.rennt ? 12 : 8)) * (spieler.rennt ? 0.05 : 0.025) : 0;
+  const schnell = spieler.rennt || spieler.geducktRennt;
+  const wackel = spieler.laeuft && spieler.amBoden ? (spieler.liegt ? Math.sin(laufzeit * 4) * 0.04 : Math.sin(laufzeit * (schnell ? 12 : 8)) * (schnell ? 0.05 : 0.025)) : 0;
   camera.position.set(spieler.x + (zufall() - 0.5) * ruckel * 0.2, auge() + wackel + (zufall() - 0.5) * ruckel * 0.2, spieler.z);
   // Verwundet: der Lauf zittert, beim Gehen sackt man auf dem verletzten Bein ein
   const wv = verwundung();

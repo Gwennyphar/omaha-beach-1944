@@ -83,6 +83,19 @@ function bewegeSoldat(g, phase, tempo, haltung) {
     return;
   }
   const s = Math.sin(phase), a = Math.min(1, tempo / 2) * 0.7;
+  const kopf = g.userData.kopf;
+
+  // Flach auf dem Bauch, Gewehr nach vorn; beim Robben arbeiten die Knie abwechselnd
+  if (haltung === "liegt") {
+    koerper.rotation.x = 1.45; koerper.position.set(0, 0.16, -0.85);
+    kopf.rotation.x = -1.15;
+    for (const [i, b] of beine.entries()) { b.huefte.rotation.x = tempo > 0 ? (i ? 1 : -1) * Math.max(0, s) * 0.5 - 0.1 : -0.05; b.knie.rotation.x = tempo > 0 ? Math.max(0, i ? -s : s) * 1.2 : 0.1; }
+    arme[0].schulter.rotation.x = -2.75 + (tempo > 0 ? s * 0.3 : 0); arme[0].ellbogen.rotation.x = -0.35;
+    arme[1].schulter.rotation.x = -2.55 - (tempo > 0 ? s * 0.3 : 0); arme[1].ellbogen.rotation.x = -0.6;
+    waffe.position.set(0.06, 1.85, 0.16); waffe.rotation.x = -Math.PI / 2;
+    return;
+  }
+  koerper.position.z = 0; kopf.rotation.x = 0;
   const hocke = haltung === "hocke", sprung = haltung === "sprung", geduckt = haltung === "geduckt";
   beine[0].huefte.rotation.x = hocke ? -1.2 : geduckt ? -0.5 : -s * a * (sprung ? 1.3 : 1) - (sprung ? 0.45 : 0); beine[1].huefte.rotation.x = hocke ? -0.3 : geduckt ? -0.5 : s * a * (sprung ? 1.3 : 1) - (sprung ? 0.45 : 0);
   beine[0].knie.rotation.x = hocke ? 1.9 : geduckt ? 0.9 : Math.max(0, s) * a * 1.5 + (sprung ? 0.6 : 0); beine[1].knie.rotation.x = hocke ? 1.5 : geduckt ? 0.9 : Math.max(0, -s) * a * 1.5 + (sprung ? 0.6 : 0);
