@@ -22,6 +22,7 @@ Ein Level wird frei, sobald das vorige geschafft ist. Geschaffte Level und ihre 
 - **Eigenbeschuss:** Wer vor die eigene Waffe läuft oder neben der eigenen Granate liegt, wird getroffen.
 - **Realismus-Modus:** Ein Treffer verwundet schwer, ein zweiter tötet. Es gibt keine Selbstheilung, man blutet, bis man sich verbindet. Verwundungen werden drastisch gezeigt.
 - **Begehbare Stellungen:** Bunker, Unterstände und Häuser mit Treppen und Obergeschoss. Fensterscheiben zerspringen unter Beschuss, Bazooka und Sprengladung schlagen Breschen in die Hauswände. Verlassene MG 42 lassen sich übernehmen, mit Dauerfeuer und überhitzendem Lauf.
+- **Flach am Boden:** Am Strand und hinter dem Kiesdamm liegen die Kameraden flach und schießen liegend. Schlägt eine MG-Salve neben ihnen ein, werfen sie sich hin und robben weiter. Die Deutschen im Gegenangriff legen sich unter Beschuss ins Feld.
 - **Hindernisse gelten für alle:** Kameraden und Gegner kommen nicht durch Draht, Igel und Wallhecken, sie suchen Lücken und gesprengte Stellen. Die Erdwälle im Bocage halten auch Panzergranaten und MG-Feuer auf.
 - **Waffen und Ausrüstung:** M1 Garand mit dem „Ping“ des leeren Ladestreifens, Springfield M1903A4 mit Weaver-Zielfernrohr, Bazooka, Handgranaten, Bangalore-Torpedos, Sprengladungen und das Fernglas M3. Die Verteidiger werfen Stielhandgranaten.
 - **Wetter, wie es an diesem Tag vorkam:** „wie es war“ (am Morgen Dunst und Rauch von Grasbränden am Hang, der langsam lichter wird), „bedeckt, gute Sicht“, „Dunst über dem Wasser“, „Rauch der Grasbrände“ oder „Zufall“. Rauch verdeckt in beide Richtungen: Wer im Rauch ist, wird nicht gesehen. Die Tageszeit ist in jedem Level die historische.
@@ -34,7 +35,8 @@ Alle Namen im Spiel sind erfunden. Die Rollen dagegen hat es an diesem Tag gegeb
 | Taste | Funktion |
 |---|---|
 | W A S D / Pfeiltasten | gehen · Umschalt rennen · Leertaste springen |
-| C / 0 im Ziffernblock / Einfg | ducken |
+| C / 0 im Ziffernblock / Einfg | ducken · mit Umschalt gebückt rennen |
+| V | hinlegen und robben · noch einmal V oder Leertaste: aufstehen |
 | Y / X | zur Seite neigen, um an Deckung vorbeizuschauen |
 | Maus | umsehen · links schießen · rechts über Kimme und Korn zielen (schießen auch mit Strg oder Eingabe) |
 | Q / 1–3 | Waffe wechseln |
@@ -59,6 +61,7 @@ Alle Namen im Spiel sind erfunden. Die Rollen dagegen hat es an diesem Tag gegeb
 | 0 im Ziffernblock | ducken |
 | , im Ziffernblock | B (Fernglas) |
 | 1 / 3 im Ziffernblock | nach links / rechts neigen |
+| 2 im Ziffernblock | V (hinlegen / aufstehen) |
 
 ## Selbst bauen
 
