@@ -6,7 +6,7 @@ Ein 3D-Ego-Shooter im Browser über die Landung der 1. US-Infanteriedivision am 
 
 ## Die drei Level
 
-1. **Omaha Beach** – 6. Juni 1944, zweite Welle gegen 7 Uhr. Kurz vor 4 Uhr an Deck des Truppentransporters, über die Netze hinunter ins schwankende Landungsboot, drei Stunden Fahrt durch raue See (im Spiel drei Minuten). Dann fällt die Rampe: Panzersperren im Wasser, offener Strand, Kiesdamm, Stacheldraht, Minen, der Steilhang und oben das Widerstandsnest mit Laufgräben, Ringständen und zwei Kasematten.
+1. **Omaha Beach** – 6. Juni 1944, zweite Welle gegen 7 Uhr. Kurz vor 4 Uhr an Deck des Truppentransporters, über die Netze hinunter ins schwankende Landungsboot, drei Stunden Fahrt durch raue See (im Spiel drei Minuten). Dann fällt die Rampe: belgische Tore im Wasser, Holzrampen und Pfähle mit Tellerminen, Stahligel, offener Strand, Kiesdamm, Stacheldraht, Minen, der Steilhang und oben das Widerstandsnest mit Laufgräben, Ringständen, Unterständen und zwei Kasematten. Nach der Landung steigt die Flut.
 2. **Gegenangriff** – am Nachmittag. Den eroberten Laufgraben gegen drei Wellen deutscher Reserven halten.
 3. **Bocage** – Juni 1944, am Abend. Hohlwege zwischen Wallhecken, ein Panzer IV und ein Weiler, in dem Schützen hinter den Fenstern sitzen.
 
@@ -15,12 +15,16 @@ Ein Level wird frei, sobald das vorige geschafft ist. Geschaffte Level und ihre 
 ## Was das Spiel ausmacht
 
 - **Nahtloser Ablauf ohne Abkürzung:** Einstieg über die Netze, die Fahrt mit Uhr und Durchsagen des Bootsführers, „Noch eine Minute!“, „Dreißig Sekunden!“, Treffer auf die Nachbarboote, dann die Rampe. Nichts davon lässt sich überspringen.
-- **Im Boot dicht gedrängt:** Man bleibt an seinem Platz, schaut mit ↑ oder W über die Bordwand, und der Vordermann öffnet auf Zuruf die Stahlklappe im Rampenfenster. Unter Beschuss macht er sie selbst wieder zu. Nach dem Fallen der Rampe kann man seitlich über die Bordwand springen.
-- **Gefallene bleiben gefallen:** Stirbt man, übernimmt ein Kamerad in der Nähe. Ist keiner mehr da, kommt ein Mann der nächsten Welle. Wer gefallen ist, taucht auch in späteren Leveln nicht wieder auf, andere Kompanien rücken nach. Erfahrene Soldaten aus Nordafrika und Sizilien werden seltener getroffen.
+- **Im Boot dicht gedrängt:** 14 Mann in drei Reihen, du im zweiten Glied. Man bleibt an seinem Platz, schaut mit ↑ oder W über die Bordwand, und der Vordermann öffnet auf Zuruf die Stahlklappe im Rampenfenster. Unter Beschuss macht er sie selbst wieder zu. Nach dem Fallen der Rampe kann man seitlich über die Bordwand springen.
+- **Seekrankheit:** Kameraden übergeben sich über die Bordwand. Wer im Seegang lange aufrecht steht, dem wird übel.
+- **Flut:** Gelandet wird bei Niedrigwasser. Wie bei der Fahrt ist eine Spielminute eine Stunde: Das Wasser steigt nach der Gezeitenkurve, bis es zu Hochwasser am Fuß des Kiesdamms steht. Hindernisse laufen voll, Verwundete am Strand ertrinken.
+- **Gefallene bleiben gefallen:** Kameraden fallen durch Kugeln und Granaten, die man sieht. Stirbt man, übernimmt ein Kamerad in der Nähe. Ist keiner mehr da, kommt ein Mann der nächsten Welle mit vier weiteren. Wer gefallen ist, taucht auch in späteren Leveln nicht wieder auf, andere Kompanien rücken nach. Erfahrene Soldaten aus Nordafrika und Sizilien werden seltener getroffen.
+- **Eigenbeschuss:** Wer vor die eigene Waffe läuft oder neben der eigenen Granate liegt, wird getroffen.
 - **Realismus-Modus:** Ein Treffer verwundet schwer, ein zweiter tötet. Es gibt keine Selbstheilung, man blutet, bis man sich verbindet. Verwundungen werden drastisch gezeigt.
-- **Begehbare Stellungen:** Bunker, Unterstände und Häuser mit Treppen und Obergeschoss. Fensterscheiben zerspringen unter Beschuss. Verlassene MG 42 lassen sich übernehmen, mit Dauerfeuer und überhitzendem Lauf.
+- **Begehbare Stellungen:** Bunker, Unterstände und Häuser mit Treppen und Obergeschoss. Fensterscheiben zerspringen unter Beschuss, Bazooka und Sprengladung schlagen Breschen in die Hauswände. Verlassene MG 42 lassen sich übernehmen, mit Dauerfeuer und überhitzendem Lauf.
+- **Hindernisse gelten für alle:** Kameraden und Gegner kommen nicht durch Draht, Igel und Wallhecken, sie suchen Lücken und gesprengte Stellen. Die Erdwälle im Bocage halten auch Panzergranaten und MG-Feuer auf.
 - **Waffen und Ausrüstung:** M1 Garand mit dem „Ping“ des leeren Ladestreifens, Springfield M1903A4 mit Weaver-Zielfernrohr, Bazooka, Handgranaten, Bangalore-Torpedos, Sprengladungen und das Fernglas M3. Die Verteidiger werfen Stielhandgranaten.
-- **Wetter:** „wie es war“ (bedeckt, windig, raue See) oder „Zufall“. Die Tageszeit ist in jedem Level die historische.
+- **Wetter, wie es an diesem Tag vorkam:** „wie es war“ (am Morgen Dunst und Rauch von Grasbränden am Hang, der langsam lichter wird), „bedeckt, gute Sicht“, „Dunst über dem Wasser“, „Rauch der Grasbrände“ oder „Zufall“. Rauch verdeckt in beide Richtungen: Wer im Rauch ist, wird nicht gesehen. Die Tageszeit ist in jedem Level die historische.
 - **Spielstand:** Der Browser merkt sich den zuletzt erreichten Abschnitt. Auf dem Startbildschirm geht es mit „Fortsetzen“ weiter.
 
 Alle Namen im Spiel sind erfunden. Die Rollen dagegen hat es an diesem Tag gegeben.
