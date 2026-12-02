@@ -166,6 +166,9 @@ function verwundeter(art, x, z, dreh) {
 function bewegeVerwundete(dt) {
   for (const v of VERWUNDETE) {
     const u = v.g.userData, t = laufzeit + v.phase;
+    // Die Flut kommt über die Verwundeten, die nicht mehr wegkommen
+    if (v.ertrunken) continue;
+    if (v.art !== "sanitaeter" && PEGEL - hoehe(v.x, v.z) > 0.3) { v.ertrunken = true; continue; }
     if (Math.abs(v.x - spieler.x) > 90 || Math.abs(v.z - spieler.z) > 90) continue;
 
     if (v.art === "winkt") {
@@ -219,17 +222,32 @@ function bewegeVerwundete(dt) {
     if (v.rufZeit <= 0) {
       v.rufZeit = zs(9, 20);
       const d = Math.hypot(v.x - spieler.x, v.z - spieler.z);
-      if (d < 22 && v.art !== "sanitaeter") ruf(v.art === "sitzt" ? ["Medic!", "Medic! Over here!", "My leg... my leg!"] : v.art === "kriecht" ? ["Help me!", "Somebody help me!", "I can't feel my legs"] : ["Medic!", "Mama...", "I'm hit! Medic!"], d);
+      if (d < 22 && v.art !== "sanitaeter" && !v.ertrunken) ruf(v.art === "sitzt" ? ["Medic!", "Medic! Over here!", "My leg... my leg!"] : v.art === "kriecht" ? ["Help me!", "Somebody help me!", "I can't feel my legs"] : ["Medic!", "Mama...", "I'm hit! Medic!"], d);
     }
   }
 }
-// Sprachausgabe des Browsers, leise und nur einer zur Zeit
+// Sprachausgabe des Browsers, leise und nur einer zur Zeit.
+// Männerstimmen bevorzugt; die natürlichen Stimmen (Edge: „Online (Natural)“) klingen am echtesten.
+// Gibt es keine Männerstimme, wird die vorhandene Stimme tiefer gestellt.
 let rufLaeuft = false;
+const MAENNERSTIMME = /david|mark|guy|christopher|eric|roger|steffan|andrew|brian|ryan|thomas|daniel|alex|fred|george|james|oliver|stefan|conrad|killian|florian|ralf|male|männlich/i;
+const FRAUENSTIMME = /zira|hedda|katja|amala|female|aria|jenny|michelle|emma|ava|samantha|victoria|karen|moira|susan|hazel|libby|sonia|anna|helena|elsa|seraphina|louisa/i;
+function maennerStimmen(sprache) {
+  const alle = window.speechSynthesis ? speechSynthesis.getVoices() : [], la = (v) => v.lang.replace("_", "-");
+  const maenner = alle.filter(v => MAENNERSTIMME.test(v.name) && !FRAUENSTIMME.test(v.name));
+  const genau = maenner.filter(v => la(v) === sprache), gleicheSprache = maenner.filter(v => la(v).slice(0, 2) === sprache.slice(0, 2));
+  const liste = genau.length ? genau : gleicheSprache;
+  const natuerlich = liste.filter(v => /natural|online|neural/i.test(v.name));
+  return natuerlich.length ? natuerlich : liste;
+}
 function ruf(saetze, abstand, sprache = "en-US") {
   try {
     if (rufLaeuft || !window.speechSynthesis || pausiert || TEST) return;
     const u = new SpeechSynthesisUtterance(saetze[Math.floor(zufallStrand() * saetze.length)]);
-    u.lang = sprache; u.rate = 1.05; u.pitch = sprache === "de-DE" ? 0.95 : 0.8; u.volume = Math.max(0.15, 0.8 - abstand / 30);
+    const stimmen = maennerStimmen(sprache), stimme = stimmen[Math.floor(zufallStrand() * stimmen.length)];
+    u.lang = sprache; u.rate = 1.05; u.volume = Math.max(0.15, 0.8 - abstand / 30);
+    // Jeder Mann klingt etwas anders; ohne Männerstimme deutlich tiefer
+    if (stimme) { u.voice = stimme; u.pitch = 0.85 + zufallStrand() * 0.2; } else u.pitch = 0.5 + zufallStrand() * 0.1;
     u.onend = u.onerror = () => { rufLaeuft = false; };
     rufLaeuft = true; speechSynthesis.speak(u);
     setTimeout(() => { rufLaeuft = false; }, 4000);
@@ -326,6 +344,7 @@ function bewegeFeuer(dt) {
   let baumAnteil = 0.18;
   const wall = (ax, az, bx, bz, luecken) => {
     const l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 4);
+    for (const [lx, lz] of luecken) DURCHGAENGE.push({x: lx, z: lz, quer: Math.abs(bx - ax) > Math.abs(bz - az) ? "z" : "x"});
     for (let i = 0; i < n; i++) {
       const x = ax + (bx - ax) * (i + 0.5) / n, z = az + (bz - az) * (i + 0.5) / n;
       if (luecken.some(([lx, lz]) => Math.hypot(lx - x, lz - z) < 4)) continue;

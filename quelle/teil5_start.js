@@ -7,7 +7,7 @@ function springe(n) {
   for (const gi of GIS) if (gi.zustand === "boot") { BOOT.g.remove(gi.g); scene.add(gi.g); gi.x = BOOT.x + gi.lx; gi.z = 40; gi.zustand = "lauf"; gi.ziele = giWeg(gi); }
   const orte = [[BOOT.x, 66], [BOOT.x, 60], [BOOT.x, 20], [20, -60], [24, -80], [10, -132], [30, -126], [120, -128], [-50, -112], [12, -148], [0, -246]];
   [spieler.x, spieler.z] = orte[n];
-  if (n >= 4) { drahtOffen = true; for (const d of DRAHT) if (Math.abs(d.x0 - 20) < 10) { d.k.aktiv = false; d.m.visible = false; } }
+  if (n >= 4) { drahtOffen = true; for (const d of DRAHT) if (Math.abs(d.x0 - 20) < 10) { d.offen = true; d.k.aktiv = false; d.m.visible = false; } }
   if (n >= 5) for (const f of FEINDE) if (f.gruppe === "nest") toete(f);
   if (n >= 6) for (const f of FEINDE) if (f.gruppe === "graben" || f.gruppe === "loch") toete(f);
   if (n >= 7) for (const f of FEINDE) if (f.gruppe === "ring" || f.gruppe === "werfer") toete(f);
@@ -27,7 +27,7 @@ function springe(n) {
     for (const gi of GIS) if (!kameraden.includes(gi) && gi.zustand !== "gefallen") { gi.zustand = "gefallen"; gi.g.visible = false; gi.abwesend = true; }
     if (n === 9) starteGegenangriff(); else starteBocage();
   }
-  spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), -1.45);
+  spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45);
   zielNr = Math.min(n, ZIELE.length - 1); rueckkehr = {x: spieler.x, z: spieler.z}; zeigeZiel();
 }
 function sim(sek, vorher) { for (let i = 0; i < sek * 60; i++) { if (vorher) vorher(i); schritt(1 / 60); } }
@@ -40,7 +40,8 @@ if (!TEST && +param.get("abschnitt") > 0) {
 if (TEST) {
   $("start").hidden = true; offenesPanel = null; pausiert = false;
   if (param.has("abschnitt")) springe(+param.get("abschnitt"));
-  if (param.has("x")) { spieler.imBoot = false; spieler.x = +param.get("x"); spieler.z = +param.get("z"); spieler.fuss = param.has("y") ? +param.get("y") : Math.max(hoehe(spieler.x, spieler.z), -1.45); bootZeit = 40; rampeUnten = true; }
+  if (param.has("x")) { spieler.imBoot = false; spieler.x = +param.get("x"); spieler.z = +param.get("z"); spieler.fuss = param.has("y") ? +param.get("y") : Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45); bootZeit = 40; rampeUnten = true; }
+  if (param.has("bootzeit")) bootZeit = FAHRT + +param.get("bootzeit");
   if (param.has("yaw")) spieler.yaw = +param.get("yaw") * Math.PI / 180;
   if (param.has("pitch")) spieler.pitch = +param.get("pitch") * Math.PI / 180;
   if (param.has("springfield")) { hatSpringfield = true; wechsleWaffe("springfield"); schussPause = 0; }
@@ -124,7 +125,7 @@ if (TEST) {
   // Auf eine Mine im Streifen hinter dem Kiesdamm treten, stehend oder geduckt; Schaden nach der Detonation
   if (param.has("mine")) { springe(3); unverwundbar = true; const m = MINEN.find(q => q.z > -71 && q.z < -62); spieler.x = m.x; spieler.z = m.z; spieler.fuss = hoehe(m.x, m.z); if (param.get("mine") === "duck") tasten.KeyC = true; sim(0.3); setTimeout(() => document.title = "MINE " + param.get("mine") + " nahe " + MINEN.filter(q => Math.hypot(q.x - m.x, q.z - m.z) < 4).map(q => Math.hypot(q.x - m.x, q.z - m.z).toFixed(1) + (q.scharf ? "s" : "x")).join(",") + " Schaden " + abgefangenerSchaden.toFixed(0) + " minen " + MINEN.length + " scharf " + MINEN.filter(q => q.scharf).length + " pfahlminen " + PFAHLMINEN.length, 1800); }
   // Tellermine auf einem Pfahl anschiessen
-  if (param.has("pfahlmine")) { springe(1); unverwundbar = true; const pm = PFAHLMINEN.slice().sort((a, b) => Math.hypot(a.x - spieler.x, a.z - spieler.z) - Math.hypot(b.x - spieler.x, b.z - spieler.z))[0]; spieler.z = pm.z + 18; spieler.x = pm.x; spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), -1.45); camera.position.set(spieler.x, auge(), spieler.z); const d = new THREE.Vector3(pm.x, pm.y, pm.z).sub(camera.position); spieler.yaw = Math.atan2(-d.x, -d.z); spieler.pitch = Math.asin(d.y / d.length()); zielen = true; camera.rotation.set(spieler.pitch, spieler.yaw, 0, "YXZ"); schussPause = 0; nachladen = 0; schiesse(); setTimeout(() => document.title = "PFAHLMINE scharf " + pm.scharf + " sichtbar " + pm.m.visible + " explosion " + letzteExplosion, 800); }
+  if (param.has("pfahlmine")) { springe(1); unverwundbar = true; const pm = PFAHLMINEN.slice().sort((a, b) => Math.hypot(a.x - spieler.x, a.z - spieler.z) - Math.hypot(b.x - spieler.x, b.z - spieler.z))[0]; spieler.z = pm.z + 18; spieler.x = pm.x; spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45); camera.position.set(spieler.x, auge(), spieler.z); const d = new THREE.Vector3(pm.x, pm.y, pm.z).sub(camera.position); spieler.yaw = Math.atan2(-d.x, -d.z); spieler.pitch = Math.asin(d.y / d.length()); zielen = true; camera.rotation.set(spieler.pitch, spieler.yaw, 0, "YXZ"); schussPause = 0; nachladen = 0; schiesse(); setTimeout(() => document.title = "PFAHLMINE scharf " + pm.scharf + " sichtbar " + pm.m.visible + " explosion " + letzteExplosion, 800); }
   // Verwundet laufen: wie weit in 5 Sekunden mit 30 Leben gegenueber gesund?
   if (param.has("humpeln")) { springe(2); const a = []; for (const leben of [100, 30]) { spieler.x = 8; spieler.z = 20; spieler.leben = leben; spieler.letzterTreffer = 0; spieler.yaw = 0; tasten.KeyW = true; sim(3); a.push(leben + " Leben: " + (20 - spieler.z).toFixed(1) + " m wackel " + wackelYaw.toFixed(3)); } tasten.KeyW = false; setTimeout(() => document.title = "HUMPELN " + a.join(" | "), 50); }
   // Patronengurt aufnehmen
@@ -181,8 +182,9 @@ if (TEST) {
   }
   // Klappe auf See: der Vordermann öffnet sie selbst, Blick durch das Fenster
   if (param.has("klappeblick")) {
-    unverwundbar = true; bootZeit = FAHRT * 0.45 - 0.5; sim(2); spieler.yaw = 0; spieler.pitch = 0;
-    setTimeout(() => document.title = "KLAPPEBLICK offen " + !!BOOT.klappeOffen + " auge " + (auge() - spieler.fuss).toFixed(2) + " meldung " + $("meldung").textContent, 50);
+    unverwundbar = true; bootZeit = FAHRT * 0.45 - 0.5; sim(2); spieler.yaw = +(param.get("yaw") || 0); spieler.pitch = +(param.get("pitch") || 0);
+    const gb = GIS.find(g => g.zustand === "boot"); BOOT.g.updateMatrixWorld(true); const inv = BOOT.g.matrixWorld.clone().invert(); const bb = new THREE.Box3().setFromObject(gb.g).applyMatrix4(inv);
+    setTimeout(() => document.title = "KLAPPEBLICK fuesse " + bb.min.y.toFixed(2) + " offen " + !!BOOT.klappeOffen + " auge " + (auge() - spieler.fuss).toFixed(2) + " meldung " + $("meldung").textContent, 50);
   }
   // Fernglas: Komma im Ziffernblock
   if (param.has("fernglastest")) {
@@ -202,6 +204,58 @@ if (TEST) {
     springe(2); unverwundbar = true; spieler.yaw = 0; const x0 = spieler.x; tasten.Numpad1 = true; sim(0.6);
     setTimeout(() => document.title = "NEIGEN links versatz " + (camera.position.x - x0).toFixed(2) + " roll " + camera.rotation.z.toFixed(2), 50);
   }
+  // Rauch: wie viele Verteidiger sehen dich am Strand?
+  if (param.has("rauchtest")) {
+    springe(2); unverwundbar = true; spieler.yaw = 0; let sahen = 0;
+    sim(6, (i) => { if (i % 30 === 0) sahen += FEINDE.filter(f => f.lebt && f.sieht).length; });
+    setTimeout(() => document.title = "RAUCH wetter " + umgebung.wetter + " modus " + umgebung.rauch + " staerke " + rauchStaerke().toFixed(2) + " wolken " + RAUCHWOLKEN.length + " gesehen " + sahen + " schaden " + JSON.stringify(schadenNach), 50);
+  }
+  // Bresche: Bazooka-Rakete aufs Haus bei x = 40, danach ist die Wand an der Stelle offen
+  if (param.has("breschetest")) {
+    springe(5); unverwundbar = true; const H = HAEUSER.find(h => h.x === 40), vorher = H.bloecke.filter(b => !b.weg).length;
+    const n = brecheHauswand(H.x + 3, H.boden + 1.2, H.z1 - 0.2, 1.7);
+    const frei1 = frei(H.x + 3, H.boden + 1.2, H.z1 + 2, H.x + 3, H.boden + 1.2, H.z1 - 1.5, 0.1);
+    spieler.x = H.x + 2; spieler.z = H.z1 + 7; spieler.fuss = hoehe(spieler.x, spieler.z); spieler.yaw = 0.15; spieler.pitch = 0.12;
+    setTimeout(() => document.title = "BRESCHE bloecke " + vorher + " weg " + n + " durchsicht " + frei1, 50);
+  }
+  // Eigenbeschuss: Kamerad direkt vor dir, ein Schuss
+  if (param.has("eigentest")) {
+    springe(2); unverwundbar = true; const gi = GIS.find(g => g.zustand !== "gefallen" && g.zustand !== "boot" && !g.abwesend && g.g.visible);
+    spieler.x = gi.g.position.x; spieler.z = gi.g.position.z + 4; spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45); spieler.yaw = 0; spieler.pitch = -0.12;
+    camera.position.set(spieler.x, auge(), spieler.z); camera.rotation.set(spieler.pitch, 0, 0, "YXZ"); gi.ziele = []; gi.zustand = "deckung"; gi.warte = 99;
+    const vorher = gi.zustand; schiesse();
+    const granate = GIS.find(g => g !== gi && g.zustand !== "gefallen" && g.zustand !== "boot" && !g.abwesend && g.g.visible);
+    explosion(granate.g.position.x + 1, granate.g.position.y + 0.3, granate.g.position.z, 1, "granate");
+    setTimeout(() => document.title = "EIGEN schuss " + vorher + " -> " + gi.zustand + " granate -> " + granate.zustand + " meldung " + $("meldung").textContent + " zaehler " + statistik.eigenbeschuss, 50);
+  }
+  // Seekrankheit: 70 s aufrecht in der Dünung
+  if (param.has("seetest")) {
+    unverwundbar = true; bootZeit = 10; tasten.KeyW = true; sim(70); tasten.KeyW = false;
+    setTimeout(() => document.title = "SEE uebel " + (spieler.uebel || 0).toFixed(2) + " gekotzt " + (spieler.kotzt !== undefined) + " seekranke " + GIS.filter(g => g.seekrank).length + " im boot " + GIS.filter(g => g.zustand === "boot").length + " meldung " + $("meldung").textContent, 50);
+  }
+  // Letzter Mann fällt: mit dem Mann der nächsten Welle kommt ein Trupp
+  if (param.has("trupptest")) {
+    springe(+param.get("trupptest") || 9); unverwundbar = true;
+    for (const gi of GIS) if (gi.zustand !== "gefallen" && gi.zustand !== "boot") gi.zustand = "gefallen";
+    const vorher = kameradenFuerWechsel().length, alt = spielerName; $("nochmal").onclick(); sim(3);
+    const neu = kameradenFuerWechsel();
+    setTimeout(() => document.title = "TRUPP vorher " + vorher + " nachher " + neu.length + " " + alt + " -> " + spielerName + " | " + neu.map(g => g.name + "@" + g.x.toFixed(0) + "," + g.z.toFixed(0) + " " + g.zustand).join("; ") + " | " + $("meldung").textContent, 50);
+  }
+  // Fotograf: wo kauert er, wann geht er zurück?
+  if (param.has("fototest")) {
+    springe(1); unverwundbar = true; const F = FOTOGRAF, a = ["da " + !!F + (F ? " bei " + F.x.toFixed(1) + "," + F.z.toFixed(1) : "")];
+    if (F) { spieler.x = F.x - 2; spieler.z = F.z + 3; spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45); sim(2); a.push("meldung " + $("meldung").textContent); bootZeit = FAHRT + 96; sim(20); a.push("zurueck " + F.zurueck + " weg " + F.weg + " z " + F.z.toFixed(0)); }
+    setTimeout(() => document.title = "FOTO " + a.join(" | ") + " | stimmen " + speechSynthesis.getVoices().map(v => v.name + " (" + v.lang + ")").join(", "), 50);
+  }
+  // Strandprofil: Höhe über dem Wasser entlang x = 8
+  if (param.has("profil")) setTimeout(() => document.title = "PROFIL " + [80, 70, 60, 50, 40, 31, 25, 18, 12, 6, 0, -10, -20, -30, -40, -50, -57].map(z => z + ":" + hoehe(8, z).toFixed(2)).join(" "), 50);
+  // Flut: Pegel nach der Landung
+  if (param.has("fluttest")) {
+    springe(1); unverwundbar = true; const a = ["start " + PEGEL.toFixed(2)];
+    bootZeit = FAHRT + 120; sim(0.2); a.push("2 min (9 Uhr) " + PEGEL.toFixed(2) + " wasser " + wasserFlaeche.position.y.toFixed(2));
+    bootZeit = FAHRT + 300; sim(0.2); a.push("5 min (12 Uhr) " + " ertrunken " + VERWUNDETE.filter(v => v.ertrunken).length + "/" + VERWUNDETE.length + " " + PEGEL.toFixed(2));
+    setTimeout(() => document.title = "FLUT " + a.join(" | ") + " | rampenminen " + PFAHLMINEN.length, 50);
+  }
   // Stielgranaten: im Graben auf 15 m an einen Schützen heran
   if (param.has("stieltest")) {
     springe(5); unverwundbar = true; const f = FEINDE.find(q => q.gruppe === "graben" && q.lebt && q.art === "gewehr");
@@ -212,7 +266,7 @@ if (TEST) {
   // Wetter und Tageszeit
   if (param.has("wettertest")) setTimeout(() => document.title = "WETTER " + JSON.stringify({zeit: umgebung.zeit, wetter: umgebung.wetter, sicht: umgebung.sicht, nebel: [scene.fog.near, scene.fog.far], sonne: sonne.intensity.toFixed(2), regen: !!(regen && regen.visible), uhr: $("uhr").textContent, titel: $("startTitel").textContent, knopf: $("los").textContent}), 50);
   schritt(0.016);
-  if (param.has("zeige")) setTimeout(() => document.title = "ZEIGE calls " + renderer.info.render.calls + " fov " + camera.fov.toFixed(1) + " fernrohr " + $("fernrohr").style.display + " visier " + $("visier").style.display + " nachladen " + nachladen.toFixed(2) + " muendung " + muendung.visible + " schuesse " + statistik.schuesse + " pause " + schussPause.toFixed(2) + " | " + zustand(), 3000);
+  if (param.has("zeige")) setTimeout(() => document.title = "ZEIGE pegel " + PEGEL.toFixed(2) + " bootzeit " + (bootZeit - FAHRT).toFixed(0) + " calls " + renderer.info.render.calls + " fov " + camera.fov.toFixed(1) + " fernrohr " + $("fernrohr").style.display + " visier " + $("visier").style.display + " nachladen " + nachladen.toFixed(2) + " muendung " + muendung.visible + " schuesse " + statistik.schuesse + " pause " + schussPause.toFixed(2) + " | " + zustand(), 3000);
 }
 requestAnimationFrame(schleife);
 </script>

@@ -10,7 +10,7 @@ function figurMat(art) {
   if (FIGUR_MAT[art]) return FIGUR_MAT[art];
   const f = FIGUR_FARBEN[art], m = {};
   for (const k in f) m[k] = new THREE.MeshLambertMaterial({color: f[k]});
-  m.holz = new THREE.MeshLambertMaterial({color: 0x5a3a22}); m.metall = new THREE.MeshLambertMaterial({color: 0x1c1c1c});
+  m.holz = new THREE.MeshLambertMaterial({color: 0x5a3a22}); m.schuh = new THREE.MeshLambertMaterial({color: art === "gi" ? 0x3b2a1c : 0x1a1714}); m.metall = new THREE.MeshLambertMaterial({color: 0x1c1c1c});
   return FIGUR_MAT[art] = m;
 }
 const weste_mat = new THREE.MeshLambertMaterial({color: 0x8c8a70});
@@ -22,6 +22,8 @@ function soldat(art, waffe = "gewehr") {
     const ober = kapsel(0.075, 0.34, m.hose); ober.position.y = -0.22; huefte.add(ober);
     const knie = new THREE.Group(); knie.position.y = -0.45; huefte.add(knie);
     const unter = kapsel(0.064, 0.32, art === "gi" ? m.stiefel : m.stiefel); unter.position.y = -0.2; knie.add(unter);
+    // Stiefel: Schnürschuh mit Gamasche (GI) bzw. Knobelbecher (Deutsche)
+    const fuss = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.26), m.schuh); fuss.position.set(0, -0.42, 0.05); fuss.castShadow = true; knie.add(fuss);
     return {huefte, knie};
   };
   const arm = (sx) => {
@@ -118,6 +120,30 @@ function pfahl(x, z) {
   PFAHLMINEN.push({x, y: h + 2.72, z: z - 1.5, m: mine, scharf: true});
   sperre(x - 0.25, x + 0.25, h - 2, h + 2.6, z - 1.7, z + 0.2);
 }
+// Holzrampe: langer Balken, zum Meer hin flach auf dem Sand, landwärts auf zwei Stützen, oben oft eine Tellermine.
+// Ein Boot sollte bei Flut auflaufen, kippen oder auf die Mine fahren.
+function holzrampe(x, z, mitMine) {
+  const h = hoehe(x, z), g = new THREE.Group(); g.position.set(x, h, z); g.rotation.y = (zufall() - 0.5) * 0.3; scene.add(g);
+  const balken = new THREE.CylinderGeometry(0.15, 0.17, 5.5, 7); balken.rotateX(-1.237); balken.translate(0, 0.9, 0);
+  const teile = [balken];
+  for (const sx of [-0.35, 0.35]) { const b = new THREE.CylinderGeometry(0.1, 0.11, 1.8, 6); b.rotateZ(sx * 0.35); b.translate(sx, 0.88, -2.3); teile.push(b); }
+  const m = new THREE.Mesh(mergeGeometries(teile), M.holz); m.castShadow = true; g.add(m);
+  sperre(x - 0.45, x + 0.45, h - 2, h + 1.9, z - 2.8, z + 2.8);
+  if (mitMine) {
+    const mine = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 12), M.stahl); mine.position.set(0, 1.86, -2.5); mine.rotation.x = 0.33; g.add(mine);
+    PFAHLMINEN.push({x, y: h + 1.86, z: z - 2.5, m: mine, scharf: true});
+  }
+}
+// Belgisches Tor („Element C“): Stahlgitter, 3 m breit und 2,5 m hoch, nach hinten abgestützt – ganz außen im Wasser
+function belgischesTor(x, z) {
+  const h = hoehe(x, z), teile = [], stab = (bx, by, bz, px, py, pz, rx = 0) => { const b = new THREE.BoxGeometry(bx, by, bz); if (rx) b.rotateX(rx); b.translate(px, py, pz); teile.push(b); };
+  for (const sx of [-1.5, -0.75, 0, 0.75, 1.5]) stab(0.1, 2.5, 0.1, sx, 1.25, 0);
+  for (const y of [0.1, 1.25, 2.45]) stab(3.1, 0.1, 0.1, 0, y, 0);
+  for (const sx of [-1.5, 0, 1.5]) { stab(0.1, 3.4, 0.1, sx, 1.25, -1.2, -0.8); stab(0.1, 0.1, 2.9, sx, 0.05, -1.45); }
+  const m = new THREE.Mesh(mergeGeometries(teile), M.rost); m.position.set(x, h - 0.05, z); m.rotation.y = (zufall() - 0.5) * 0.25; m.castShadow = true; scene.add(m);
+  kasten(x - 1.6, x + 1.6, h - 2, h + 2.5, z - 2.9, z + 0.1, M.unsichtbar).art = "stahl";
+}
+
 // Ausgebrannter Sherman, liegengebliebenes Landungsboot
 const RAUCHQUELLEN = [];
 function sherman(x, z, dreh) {
@@ -313,7 +339,7 @@ for (const u of UNTERSTAENDE) grabenZug([[u.x, GRABEN_Z - 1.8], [u.x, GRABEN_Z -
 // Hohlweg durch den Bocage: tief eingeschnitten zwischen den Wallhecken; kreuzt die Querhecken bei x = 0
 const HOHLWEG = [[0, -238], [3, -258], [0, -280], [-4, -305], [0, -330], [3, -355], [0, -380], [-3, -400], [0, -438]];
 grabenZug(HOHLWEG, 2.2, 3.4, 1.0);
-let bauHaus = null;
+let bauHaus = null, brecheHauswand = () => 0;
 const HAEUSER = [], FENSTERGLAS = [];
 M.glas = new THREE.MeshLambertMaterial({color: 0xa8bcc6, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide});
 function grabenY(x) { return hoehe(x, GRABEN_Z + 1); }
@@ -378,41 +404,57 @@ function baueGraben() {
 
   // Feste Hausteile (Mauern, Dielen, Treppen, Rahmen) werden je Material zu einem Netz zusammengefasst –
   // das spart Zeichenaufrufe; die Kollision bleibt als unsichtbarer Kasten. Glas und Möbel bleiben einzeln (zerbrechlich).
-  let haufen = null;
+  let haufen = null, hausJetzt = null;
   function festKasten(x0, x1, y0, y1, z0, z1, mat, opt = {}) {
     if (!haufen) return kasten(x0, x1, y0, y1, z0, z1, mat, opt);
     const k = opt.kollision === false ? null : kasten(x0, x1, y0, y1, z0, z1, M.unsichtbar, opt);
     const geo = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); geo.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     if (UVS.has(mat)) weltUV(geo, UVS.get(mat));
     if (!haufen.has(mat)) haufen.set(mat, []);
-    haufen.get(mat).push(geo);
+    const eintrag = {geo, k, mat, box: [x0, x1, y0, y1, z0, z1]};
+    haufen.get(mat).push(eintrag);
+    if (opt.bresche && hausJetzt) hausJetzt.bloecke.push(eintrag);
     return k;
   }
   function verschmelzeHaus() {
-    for (const [mat, liste] of haufen) { const m = new THREE.Mesh(mergeGeometries(liste), mat); m.castShadow = true; m.receiveShadow = true; scene.add(m); }
-    haufen = null;
+    for (const [mat, liste] of haufen) {
+      const m = new THREE.Mesh(mergeGeometries(liste.map(e => e.geo)), mat); m.castShadow = true; m.receiveShadow = true; scene.add(m);
+      if (hausJetzt) hausJetzt.meshes.set(mat, {m, liste});
+    }
+    haufen = null; hausJetzt = null;
   }
 
   // Wand mit Öffnungen: achse "x" = Wand läuft in x (Dicke in z von q0 bis q1), "z" umgekehrt
   function wandMitOeffnungen(achse, a0, a1, q0, q1, y0, y1, oeffnungen) {
-    const stueck = (a, b, u, o) => { if (b - a < 0.02 || o - u < 0.02) return; achse === "x" ? festKasten(a, b, u, o, q0, q1, stein) : festKasten(q0, q1, u, o, a, b, stein); };
-    let pos = a0;
-    for (const l of oeffnungen.slice().sort((p, q) => p.a - q.a)) {
-      stueck(pos, l.a, y0, y1);
-      stueck(l.a, l.b, y0, l.unten);
-      stueck(l.a, l.b, l.oben, y1);
-      pos = l.b;
+    const stueck = (a, b, u, o) => {
+      if (b - a < 0.02 || o - u < 0.02) return;
+      const na = Math.ceil((b - a) / 1.6), nu = Math.ceil((o - u) / 1.4);
+      for (let i = 0; i < na; i++) for (let j = 0; j < nu; j++) {
+        const pa = a + (b - a) * i / na, pb = a + (b - a) * (i + 1) / na, pu = u + (o - u) * j / nu, po = u + (o - u) * (j + 1) / nu;
+        achse === "x" ? festKasten(pa, pb, pu, po, q0, q1, stein, {bresche: true}) : festKasten(q0, q1, pu, po, pa, pb, stein, {bresche: true});
+      }
+    };
+    // Wand in senkrechte Streifen zerlegen (an allen Kanten der Öffnungen); in jedem Streifen nur zwischen den
+    // Öffnungen mauern – so bleiben übereinanderliegende Fenster (Erd- und Obergeschoss) und Fenster über der Tür frei
+    const kanten = [...new Set([a0, a1, ...oeffnungen.flatMap(l => [l.a, l.b])].filter(k => k >= a0 && k <= a1))].sort((p, q) => p - q);
+    for (let i = 0; i + 1 < kanten.length; i++) {
+      const s0 = kanten[i], s1 = kanten[i + 1], mitte = (s0 + s1) / 2;
+      const hier = oeffnungen.filter(l => l.a < mitte && l.b > mitte).sort((p, q) => p.unten - q.unten);
+      let u = y0;
+      for (const l of hier) { stueck(s0, s1, u, l.unten); u = Math.max(u, l.oben); }
+      stueck(s0, s1, u, y1);
+    }
+    for (const l of oeffnungen) {
 
       // Fensterglas mit Sprossenkreuz; die Scheibe hält auf, lässt aber durchsehen
       if (l.glas) {
         const m = (q0 + q1) / 2, k = achse === "x" ? kasten(l.a, l.b, l.unten, l.oben, m - 0.03, m + 0.03, M.glas, {durchsichtig: true}) : kasten(m - 0.03, m + 0.03, l.unten, l.oben, l.a, l.b, M.glas, {durchsichtig: true});
         k.glas = true; k.mesh.castShadow = false; k.mesh.renderOrder = 2; FENSTERGLAS.push(k);
         const mitteA = (l.a + l.b) / 2, mitteY = (l.unten + l.oben) / 2;
-        if (achse === "x") { festKasten(mitteA - 0.025, mitteA + 0.025, l.unten, l.oben, m - 0.04, m + 0.04, rahmen, {kollision: false}); festKasten(l.a, l.b, mitteY - 0.025, mitteY + 0.025, m - 0.04, m + 0.04, rahmen, {kollision: false}); }
-        else { festKasten(m - 0.04, m + 0.04, l.unten, l.oben, mitteA - 0.025, mitteA + 0.025, rahmen, {kollision: false}); festKasten(m - 0.04, m + 0.04, mitteY - 0.025, mitteY + 0.025, l.a, l.b, rahmen, {kollision: false}); }
+        if (achse === "x") { festKasten(mitteA - 0.025, mitteA + 0.025, l.unten, l.oben, m - 0.04, m + 0.04, rahmen, {kollision: false, bresche: true}); festKasten(l.a, l.b, mitteY - 0.025, mitteY + 0.025, m - 0.04, m + 0.04, rahmen, {kollision: false, bresche: true}); }
+        else { festKasten(m - 0.04, m + 0.04, l.unten, l.oben, mitteA - 0.025, mitteA + 0.025, rahmen, {kollision: false, bresche: true}); festKasten(m - 0.04, m + 0.04, mitteY - 0.025, mitteY + 0.025, l.a, l.b, rahmen, {kollision: false, bresche: true}); }
       }
     }
-    stueck(pos, a1, y0, y1);
   }
 
   function haus(x, z, b, t, wand, first, tor) {
@@ -422,7 +464,7 @@ function baueGraben() {
     const zweiStock = !tor && wand >= 4.4, decke = boden + Math.min(2.75, wand - 1.95);
     const H = {x, z, b, t, boden, oben, x0, x1, z0, z1, d, zweiStock, oberBoden: zweiStock ? decke : null, tor};
     HAEUSER.push(H);
-    haufen = new Map();
+    haufen = new Map(); hausJetzt = H; H.bloecke = []; H.meshes = new Map();
 
     // Bodenplatte über dem Gelände; vor der Tür eine Stufe, wenn der Boden höher liegt
     festKasten(x0 + d, x1 - d, h - 1.5, boden, z0 + d, z1 - d, dielen);
@@ -488,6 +530,29 @@ function baueGraben() {
     return H;
   }
   bauHaus = haus;
+
+  // Bresche: Blöcke im Umkreis fallen heraus, das Haus wird ohne sie neu zusammengesetzt; Schutt und Staub
+  brecheHauswand = (x, y, z, r) => {
+    let n = 0;
+    for (const H of HAEUSER) {
+      if (!H.bloecke || x < H.x0 - r || x > H.x1 + r || z < H.z0 - r || z > H.z1 + r) continue;
+      const weg = H.bloecke.filter(b => !b.weg && Math.hypot((b.box[0] + b.box[1]) / 2 - x, (b.box[2] + b.box[3]) / 2 - y, (b.box[4] + b.box[5]) / 2 - z) < r);
+      if (!weg.length) continue;
+      for (const b of weg) {
+        b.weg = true; if (b.k) b.k.aktiv = false; n++;
+        const cx = (b.box[0] + b.box[1]) / 2, cy = (b.box[2] + b.box[3]) / 2, cz = (b.box[4] + b.box[5]) / 2;
+        for (let i = 0; i < 4; i++) teilchen(cx, cy, cz, 0x8f8572, 0.9, 2.2, (zufall() - 0.5) * 3, 1 + zufall() * 2, (zufall() - 0.5) * 3, 1.5, 0.6);
+        for (let i = 0; i < 2; i++) { const sx = cx + (zufall() - 0.5) * 2, sz = cz + (zufall() - 0.5) * 2, s = 0.25 + zufall() * 0.35; kasten(sx - s, sx + s, hoehe(sx, sz) - 0.1, hoehe(sx, sz) + s * 0.8, sz - s, sz + s, stein, {kollision: false}); }
+      }
+      for (const [, e] of H.meshes) {
+        if (!weg.some(b => e.liste.includes(b))) continue;
+        const rest = e.liste.filter(q => !q.weg);
+        e.m.geometry.dispose(); e.m.geometry = mergeGeometries(rest.map(q => q.geo));
+      }
+      for (const k of FENSTERGLAS) if (k.aktiv && Math.hypot((k.x0 + k.x1) / 2 - x, (k.y0 + k.y1) / 2 - y, (k.z0 + k.z1) / 2 - z) < r + 0.8) zerbrichGlas(k);
+    }
+    return n;
+  };
   haus(40, -174, 14, 7, 5, 4, false);
   haus(-70, -170, 16, 9, 4, 4.5, true);
   haus(95, -168, 10, 6, 3.2, 3, true);
@@ -508,7 +573,7 @@ const BOOT = {g: new THREE.Group(), rampe: new THREE.Group(), x: 8, z: 245, anku
 function baueBoot() {
   const g = BOOT.g; scene.add(g);
   const teil = (bx, by, bz, px, py, pz, m = M.boot) => { const b = new THREE.Mesh(new THREE.BoxGeometry(bx, by, bz), m); b.position.set(px, py, pz); b.castShadow = true; b.receiveShadow = true; g.add(b); return b; };
-  teil(3.2, 0.12, 10.6, 0, -0.06, 0, M.bootInnen);
+  teil(3.2, 0.12, 10.6, 0, -0.06, 0, M.bootBoden);
   // Niedrige Bordwand: stehend schauen die Helme gerade darüber, wer den Kopf nicht einzieht, wird getroffen
   teil(0.14, 1.45, 10.6, 1.6, 0.68, 0); teil(0.14, 1.45, 10.6, -1.6, 0.68, 0);
   teil(3.34, 1.45, 0.14, 0, 0.68, 5.3);
@@ -558,6 +623,9 @@ baueBoot();
   // Direkt vor der Rampe (x = 8) bleibt eine Gasse frei, sonst rennt man beim Aussteigen gegen einen Pfahl
   for (const zr of [6, 18, 31]) for (let x = -150; x < 150; x += 7 + zufall() * 5) { const ix = x + (zufall() - 0.5) * 3, iz = zr + (zufall() - 0.5) * 4; if (Math.abs(ix - 8) > 2.6) igel(ix, iz); }
   for (let x = -146; x < 150; x += 11 + zufall() * 6) { const pz = 44 + zufall() * 8; if (Math.abs(x - 8) > 2.6) pfahl(x, pz); }
+  const bootsgasse = (x) => [8, -30, 28, -10, 46, -54].some(b => Math.abs(x - b) < 3.6);
+  for (let x = -150; x < 150; x += 12 + zufall() * 7) { const rz = 36 + zufall() * 5; if (!bootsgasse(x)) holzrampe(x, rz, zufall() < 0.55); }
+  for (let x = -148; x < 150; x += 10 + zufall() * 8) { const tz = 58 + zufall() * 8; if (!bootsgasse(x)) belgischesTor(x, tz); }
   sherman(-18, 14, 0.4); sherman(64, -40, -0.2);
   bootWrack(46, 41, 0.5); bootWrack(-72, 50, -0.3);
   for (let i = 0; i < 9; i++) minenSchild(MINENFELD.x0 + i * 7, MINENFELD.z1 + 1 + (zufall() - 0.5) * 2);

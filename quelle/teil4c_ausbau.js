@@ -9,15 +9,23 @@ const ZEITEN = {
   abend: {name: "abends", uhr: 20.5, himmel: 0xb79d84, oben: 0xe3c7a6, unten: 0x4a3f30, hemi: 1.05, sonne: 0xffae6e, staerke: 1.3, richtung: [230, 55, -40]}
 };
 // Wetter: Nebelweite, Sonne, Grauschleier, Regen und wie weit die Verteidiger sehen
+// Nach „Omaha Beachhead“ (US Army, 1945): Sicht rund 10 Meilen, teils bedeckt, starker Nordwestwind; Dunst und Rauch
+// von Grasbränden verdeckten die Steilküste bis gegen 7:30 Uhr. Die Verteidiger schossen auf eingeschossene Linien –
+// Dunst trifft sie deshalb weniger als die Angreifer; Rauch dagegen verdeckt in beide Richtungen.
 const WETTER = {
-  bedeckt: {name: "bedeckt, windig", nah: 70, fern: 560, sonne: 1, grau: 0, regen: false, sicht: 1},
+  morgen: {name: "Dunst und Rauch, später lichter", nah: 45, fern: 420, sonne: 0.85, grau: 0.12, regen: false, sicht: 1, rauch: "abklingend"},
+  bedeckt: {name: "bedeckt, gute Sicht", nah: 70, fern: 560, sonne: 1, grau: 0, regen: false, sicht: 1},
+  dunst: {name: "Dunst über dem Wasser", nah: 14, fern: 170, sonne: 0.6, grau: 0.3, regen: false, sicht: 0.85},
+  rauch: {name: "Rauch der Grasbrände am Hang", nah: 50, fern: 450, sonne: 0.8, grau: 0.12, regen: false, sicht: 1, rauch: "stark"},
   klar: {name: "aufgeklart", nah: 120, fern: 900, sonne: 1.2, grau: -0.12, regen: false, sicht: 1.05},
   regen: {name: "Regen", nah: 25, fern: 280, sonne: 0.45, grau: 0.35, regen: true, sicht: 0.7},
   nebel: {name: "Nebel", nah: 4, fern: 95, sonne: 0.3, grau: 0.45, regen: false, sicht: 0.38}
 };
 // Wie es war: am 6. Juni früh bedeckt und windig mit rauer See, nachmittags weiter bedeckt;
 // Mitte Juni im Bocage schönes Wetter bis zum großen Sturm ab dem 19. Juni
-const HISTORISCH = [{zeit: "frueh", wetter: "bedeckt", uhr: 7}, {zeit: "nachmittag", wetter: "bedeckt", uhr: 15.5}, {zeit: "abend", wetter: "klar", uhr: 20.5}];
+const HISTORISCH = [{zeit: "frueh", wetter: "morgen", uhr: 7}, {zeit: "nachmittag", wetter: "bedeckt", uhr: 15.5}, {zeit: "abend", wetter: "klar", uhr: 20.5}];
+// Szenarien zur Auswahl: Lagen, die es an diesem Tag wirklich gab – gewählt gelten sie für das ganze Spiel
+const SZENARIEN = ["bedeckt", "dunst", "rauch"];
 const umgebung = {zeitWahl: "historisch", wetterWahl: "historisch", zeit: "frueh", wetter: "bedeckt", sicht: 1, uhr: 6.67, drinnen: false};
 const levelJetzt = () => Math.max(0, LEVEL.indexOf(levelVon(+param.get("abschnitt") || 0)));
 
@@ -26,8 +34,8 @@ function setzeUmgebung(zeitWahl, wetterWahl) {
   const hist = HISTORISCH[levelJetzt()];
   // Jedes Level hat seine historische Tageszeit; beim Wetter gibt es nur „wie es war“ oder „Zufall“ (einzelne Wetter nur für Tests)
   zeitWahl = "historisch";
-  if (wetterWahl !== "zufall" && !(TEST && WETTER[wetterWahl])) wetterWahl = "historisch";
-  const zufallsWetter = () => ["bedeckt", "bedeckt", "klar", "regen", "nebel"][Math.floor(Math.random() * 5)];
+  if (wetterWahl !== "zufall" && !SZENARIEN.includes(wetterWahl) && !(TEST && WETTER[wetterWahl])) wetterWahl = "historisch";
+  const zufallsWetter = () => SZENARIEN[Math.floor(Math.random() * SZENARIEN.length)];
   const zk = zeitWahl === "historisch" ? hist.zeit : zeitWahl, wk = wetterWahl === "historisch" ? hist.wetter : wetterWahl === "zufall" ? zufallsWetter() : wetterWahl;
   const Z = ZEITEN[zk], Wt = WETTER[wk];
   Object.assign(umgebung, {zeitWahl, wetterWahl, zeit: zk, wetter: wk, sicht: Wt.sicht, uhr: zeitWahl === "historisch" ? hist.uhr : Z.uhr});
@@ -43,6 +51,7 @@ function setzeUmgebung(zeitWahl, wetterWahl) {
   sonnenRichtung.set(...Z.richtung).normalize();
   umgebung.basis = {himmel: scene.background.clone(), hemi: himmelLicht.intensity, sonne: sonne.intensity};
   regenAn(Wt.regen);
+  baueRauch(Wt.rauch || "aus");
 
   // Auswahlfelder nachziehen
   for (const s of document.querySelectorAll("[data-wetter]")) s.value = wetterWahl;
@@ -88,12 +97,116 @@ function starteRegenTon() {
   regenAn(WETTER[umgebung.wetter].regen);
 }
 
+// ===================== Rauch der Grasbrände =====================
+
+// Schwaden ziehen mit dem Nordwestwind landeinwärts und nach Osten. Wer im Rauch steht oder dahinter, wird nicht gesehen.
+// „wie es war“: am Morgen dicht, mit der Zeit lichter; „Rauch am Hang“: bleibt dicht.
+const RAUCHWOLKEN = [], RAUCH_GEBIET = [{x0: -110, x1: 120, z0: -118, z1: -70}, {x0: -110, x1: 120, z0: -205, z1: -158}, {x0: -40, x1: 45, z0: -420, z1: -240}];
+let rauchTex = null;
+function baueRauch(modus) {
+  for (const w of RAUCHWOLKEN) scene.remove(w.s);
+  RAUCHWOLKEN.length = 0; umgebung.rauch = modus;
+  if (modus === "aus") return;
+  if (!rauchTex) {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+    const g = cv.getContext("2d"), v = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    v.addColorStop(0, "rgba(255,255,255,0.9)"); v.addColorStop(0.5, "rgba(255,255,255,0.45)"); v.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = v; g.fillRect(0, 0, 128, 128); rauchTex = new THREE.CanvasTexture(cv);
+  }
+  const G = RAUCH_GEBIET[levelJetzt()], n = modus === "stark" ? 36 : 28;
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({map: rauchTex, color: 0xa3a197, transparent: true, depthWrite: false, opacity: 0.5})), r = 8 + Math.random() * 7;
+    s.scale.set(r * 2.6, r * 1.7, 1); scene.add(s);
+    RAUCHWOLKEN.push({s, r, x: G.x0 + Math.random() * (G.x1 - G.x0), z: G.z0 + Math.random() * (G.z1 - G.z0), hub: 0.3 + Math.random() * 2.2});
+  }
+}
+function rauchStaerke() {
+  if (umgebung.rauch === "stark") return 1;
+  if (umgebung.rauch !== "abklingend") return 0;
+  const seit = rampeUnten ? Math.max(0, bootZeit - FAHRT) : 0;
+  return Math.max(0.25, 1 - seit / 600);
+}
+function bewegeRauch(dt) {
+  if (!RAUCHWOLKEN.length) return;
+  const st = rauchStaerke(), G = RAUCH_GEBIET[levelJetzt()];
+  for (const w of RAUCHWOLKEN) {
+    w.x += 0.7 * dt; w.z -= 0.35 * dt;
+    if (w.x > G.x1) w.x = G.x0;
+    if (w.z < G.z0) w.z = G.z1;
+    w.s.position.set(w.x, hoehe(w.x, w.z) + w.hub + w.r * 0.3, w.z);
+    w.s.material.opacity = 0.85 * st;
+  }
+}
+// Liegt Rauch zwischen a und b? Dann sieht keiner den anderen
+function rauchVerdeckt(ax, ay, az, bx, by, bz) {
+  const st = rauchStaerke();
+  if (st < 0.3) return false;
+  const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz || 1;
+  for (const w of RAUCHWOLKEN) {
+    const p = w.s.position, k = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy + (p.z - az) * dz) / l2));
+    if (Math.hypot(p.x - ax - dx * k, p.y - ay - dy * k, p.z - az - dz * k) < w.r * 0.75 * st) return true;
+  }
+  return false;
+}
+
+// ===================== Ein Fotograf am Strand =====================
+
+// Ohne Namen: ein Mann der ersten Welle ohne Gewehr, mit der Kamera vor dem Gesicht, kauert hinter einem Igel.
+// Nach gut anderthalb Minuten läuft er geduckt zurück ins Wasser zu einem Landungsschiff – mit den Filmen.
+const FOTOGRAF = (() => {
+  if (levelJetzt() !== 0 || (+param.get("abschnitt") || 0) > 2) return null;
+  const ig = IGEL.filter(p => Math.abs(p.z - 18) < 4 && p.x > 10 && p.x < 26).sort((a, b) => a.x - b.x)[0];
+  if (!ig) return null;
+  const g = soldat("gi"); scene.add(g); g.userData.waffe.visible = false;
+  const kamera = new THREE.Group(), schwarz = new THREE.MeshLambertMaterial({color: 0x141414}), chrom = new THREE.MeshLambertMaterial({color: 0x9a9a96});
+  { const k = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.085, 0.05), schwarz); kamera.add(k);
+    const o = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.06, 10), chrom); o.rotation.x = Math.PI / 2; o.position.z = 0.05; kamera.add(o); }
+  kamera.position.set(0, 1.58, 0.2); g.userData.koerper.add(kamera);
+  const x = ig.x + 0.5, z = ig.z + 1.3;
+  g.position.set(x, hoehe(x, z), z); g.rotation.y = Math.PI;
+  return {g, x, z, klick: 2, zurueck: false, weg: false, gemeldet: false};
+})();
+function bewegeFotograf(dt) {
+  const F = FOTOGRAF;
+  if (!F || F.weg) return;
+  const g = F.g, u = g.userData, d = Math.hypot(spieler.x - F.x, spieler.z - F.z);
+
+  // Zurück zum Wasser, wenn die Filme voll sind
+  if (!F.zurueck && rampeUnten && (bootZeit > FAHRT + 95 || spieler.z < -50)) F.zurueck = true;
+  if (F.zurueck) {
+    F.z += 3.4 * dt; F.x += Math.sin(laufzeit * 1.3) * 0.6 * dt;
+    g.position.set(F.x, Math.max(hoehe(F.x, F.z), PEGEL - 1.4), F.z); g.rotation.y = 0;
+    bewegeSoldat(g, laufzeit * 8, 3.4, "sprung");
+    if (F.z > 58) { F.weg = true; g.visible = false; }
+    return;
+  }
+
+  // Kauern, Kamera vor dem Gesicht, langsam über den Strand schwenken
+  bewegeSoldat(g, 0, 0, "zielen");
+  u.beine[0].huefte.rotation.x = -1.2; u.beine[1].huefte.rotation.x = -0.3; u.beine[0].knie.rotation.x = 1.9; u.beine[1].knie.rotation.x = 1.5; u.koerper.position.y = -0.5;
+  g.rotation.y = Math.PI + Math.sin(laufzeit * 0.25) * 0.5;
+
+  // Auslösen: man hört den Verschluss, wenn man nah genug ist
+  F.klick -= dt;
+  if (F.klick <= 0) { F.klick = 2 + zufall() * 4; if (d < 9) rauschen(0.03, "highpass", 4500, 0.18, 9); }
+  if (!F.gemeldet && d < 7 && rampeUnten) { F.gemeldet = true; melde("Hinter dem Igel kauert ein Mann ohne Gewehr. Er fotografiert.", 3.5); }
+}
+
 // Jedes Bild: drinnen oder draußen, Regen bewegen, Uhrzeit
 function bewegeUmgebung(dt) {
   const x = spieler.x, z = spieler.z, y = auge();
   const drinnen = HAEUSER.some(H => x > H.x0 && x < H.x1 && z > H.z0 && z < H.z1 && y < H.oben + 0.5) || BUNKER_LISTE.some(B => B.innen && !B.gesprengt && x > B.innen.x0 - 1.5 && x < B.innen.x1 + 1.5 && z > B.innen.z0 - 2 && z < B.innen.z1 + 2 && y < B.innen.y1 + 1);
   if (drinnen !== umgebung.drinnen) { umgebung.drinnen = drinnen; regenAn(WETTER[umgebung.wetter].regen); }
   bewegeRegen(dt);
+  bewegeRauch(dt);
+
+  // Flut: gelandet wurde auf steigendem Wasser (Niedrigwasser gegen 5:30, Hochwasser gegen 11:30, Tidenhub rund 5,5 m).
+  // Wie bei der Fahrt ist eine Spielminute eine Stunde: ab 7 Uhr steigt das Wasser nach der Gezeitenkurve, am schnellsten
+  // um halb neun, und steht nach viereinhalb Minuten (11:30) am Fuß des Kiesdamms.
+  const tide = (uhr) => (1 - Math.cos(Math.PI * Math.min(1, (uhr - 5.5) / 6))) / 2;
+  const flut = levelJetzt() === 0 ? (rampeUnten ? 0.8 * (tide(7 + Math.max(0, bootZeit - FAHRT) / 60) - tide(7)) / (1 - tide(7)) : 0) : levelJetzt() === 1 ? 0.6 : 0;
+  if (Math.abs(flut - PEGEL) > 0.002) { PEGEL = flut; if (wasserFlaeche) wasserFlaeche.position.y = 0.05 + PEGEL; }
+  bewegeFotograf(dt);
 
   // Gefallene Kameraden vermerken: im nächsten Level stehen sie nicht wieder auf
   for (const gi of GIS) if (gi.zustand === "gefallen" && gi.name && !gi.uebernommen && !gi.abwesend && !gi.vermerkt) { gi.vermerkt = true; vermerkeGefallen(gi.name); }
@@ -120,7 +233,7 @@ function merkeInAdresse(name, wert) {
   try { history.replaceState(null, "", url.toString()); } catch (e) {}
 }
 for (const s of document.querySelectorAll("[data-wetter]")) {
-  s.innerHTML = `<option value="historisch">wie es war</option><option value="zufall">Zufall</option>`;
+  s.innerHTML = `<option value="historisch">wie es war</option><option value="zufall">Zufall</option>` + SZENARIEN.map(k => `<option value="${k}">${WETTER[k].name}</option>`).join("");
   s.onchange = () => { setzeUmgebung(umgebung.zeitWahl, s.value); merkeInAdresse("wetter", s.value); };
 }
 
@@ -180,7 +293,7 @@ function legeSpringfieldAb(x, z) {
 // ===================== Vordermann an der Rampenklappe =====================
 
 // Der Mann ganz vorn im Boot öffnet auf Zuruf die Klappe und ruft, was er sieht; kurz vor dem Strand ist das gefährlich
-const vordermann = () => GIS.filter(g => g.zustand === "boot").sort((a, b) => a.lz - b.lz)[0];
+const vordermann = () => GIS.filter(g => g.zustand === "boot").sort((a, b) => (a.lz + Math.abs(a.lx) * 0.5) - (b.lz + Math.abs(b.lx) * 0.5))[0];
 const VORDERMANN_RUFE = [
   ["Nothing but water and smoke!", "„Nur Wasser und Rauch!“"],
   ["I can see the bluffs!", "„Ich sehe die Steilküste!“"],
@@ -190,7 +303,7 @@ const VORDERMANN_RUFE = [
 ];
 // Auf See schaut er von sich aus zweimal hinaus; unter Beschuss macht er die Klappe nach ein paar Sekunden wieder zu
 function steuereKlappe(dt) {
-  const v = vordermann(); if (!v) return;
+  const v = vordermann(); BOOT.vorne = v; if (!v) return;
   const kurz = v.name ? v.name.replace(/^\S+ /, "") : "Der Vordermann", beschuss = bootZeit > FAHRT - 40;
   for (const t of [FAHRT * 0.45, FAHRT - 75]) if (bootZeit > t && bootZeit - dt <= t && !BOOT.klappeOffen) { BOOT.klappeOffen = true; BOOT.klappeZu = 9; BOOT.meldeZeit = 1.5; klick(); melde(kurz + " öffnet die Klappe und schaut hinaus.", 2.5); }
   if (BOOT.klappeOffen && beschuss && !(BOOT.klappeZu > 0)) BOOT.klappeZu = 2.5 + zufall() * 1.5;
@@ -204,7 +317,6 @@ function steuereKlappe(dt) {
 }
 function schauVordermann(dt) {
   const v = vordermann(); if (!v) { BOOT.klappeOffen = false; return; }
-  bewegeSoldat(v.g, 0, 0, "geduckt");
   BOOT.meldeZeit = (BOOT.meldeZeit || 0) - dt;
   if (BOOT.meldeZeit <= 0) {
     BOOT.meldeZeit = 6;
@@ -445,7 +557,7 @@ function lasseNetzLos() {
   if (!spieler.amNetz) return;
   const boden = schiffsDuenung(), fall = spieler.fuss - boden, sinkt = schiffsDuenung(laufzeit + 0.25) < boden - 0.05;
   if (fall > 3.4) { melde("Noch zu hoch – weiter hinunter (S)!", 1.5); return; }
-  spieler.amNetz = null; spieler.imBoot = true; spieler.bx = 1.0; spieler.bz = 0.4; spieler.hocke = 1;
+  spieler.amNetz = null; spieler.imBoot = true; spieler.bx = 0; spieler.bz = -2.85; spieler.hocke = 1;
   if (fall > 2.2 || sinkt) { schaden(fall > 2.2 ? 22 : 12, "Hart ins Boot gestürzt."); melde(sinkt ? "Das Boot sackte gerade weg – hart aufgeschlagen, aber drin." : "Zu hoch losgelassen – hart aufgeschlagen, aber drin.", 3); }
   else melde("Im Boot. Gleich legt ihr ab.", 2.5);
   bootZeit = 0; zeigeZiel();
@@ -455,7 +567,7 @@ function springeUeberBord() {
   if (!spieler.imBoot || !rampeUnten) return;
   const seite = Math.sign(spieler.bx) || 1;
   spieler.imBoot = false; spieler.x = BOOT.g.position.x + seite * 2.3; spieler.z = BOOT.g.position.z + spieler.bz;
-  spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), -1.45) + 0.4; spieler.vy = 1.5; spieler.amBoden = false;
+  spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45) + 0.4; spieler.vy = 1.5; spieler.amBoden = false;
   melde("Über die Bordwand ins Wasser – weg von der Rampe!", 2.5);
 }
 

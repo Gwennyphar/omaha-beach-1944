@@ -65,6 +65,8 @@ const M = {
   dunkel: new THREE.MeshLambertMaterial({color: 0x141414}),
   boot: new THREE.MeshLambertMaterial({color: 0x56645c}),
   bootInnen: new THREE.MeshLambertMaterial({color: 0x48544d}),
+  // Bootsboden aus Sperrholz, nass und abgetreten: heller als die Stiefel
+  bootBoden: new THREE.MeshLambertMaterial({color: 0x7a7262}),
   draht: new THREE.MeshLambertMaterial({color: 0x3a3631}),
   schild: new THREE.MeshLambertMaterial({color: 0xd8cfb0}),
   unsichtbar: new THREE.MeshBasicMaterial({visible: false})
@@ -103,6 +105,10 @@ function hRoh(x, z) {
 }
 // Laufgräben: Hauptgraben oben an der Hangkante mit Schützenauftritt zur See hin, dazu Verbindungsgräben im Zickzack
 const GRABEN_Z = -149, GRAEBEN = [];
+// Wasserstand über dem Stand bei der Landung (Flut); die Wasserfläche wird mit angehoben
+let PEGEL = 0, wasserFlaeche = null;
+// Durchgänge in langen Hindernissen (Lücken in den Wallhecken); quer = Richtung, in der man hindurchgeht
+const DURCHGAENGE = [];
 function grabenTiefe(x, z) {
   if (z > -125 || z < -460) return 0;
   let tiefe = 0;
@@ -210,19 +216,21 @@ function baueGelaende() {
 const wasserZeit = {value: 0};
 const wasserBoote = {value: Array.from({length: 6}, () => new THREE.Vector2(9999, 9999))};
 function baueWasser() {
-  const geo = new THREE.PlaneGeometry(900, 620, 180, 124); geo.rotateX(-Math.PI / 2); geo.translate(0, 0, 330);
+  // Reicht bis an den Kiesdamm, damit die Flut den Strand hinaufsteigen kann
+  const geo = new THREE.PlaneGeometry(900, 700, 180, 140); geo.rotateX(-Math.PI / 2); geo.translate(0, 0, 290);
   const mat = new THREE.MeshPhongMaterial({color: 0x3c5258, specular: 0x6a7a80, shininess: 40, transparent: true, opacity: 0.86});
   mat.onBeforeCompile = (s) => {
     s.uniforms.zeit = wasserZeit; s.uniforms.boote = wasserBoote;
-    s.vertexShader = "uniform float zeit;\nvarying vec3 vWelt;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat see = 1.0 + 3.6 * clamp((position.z - 70.0) / 260.0, 0.0, 1.0);\nfloat w = (sin(position.z * 0.22 + zeit * 1.6) * 0.18 + sin(position.x * 0.13 + position.z * 0.07 + zeit * 1.1) * 0.12) * see + sin(position.x * 0.5 - zeit * 2.3) * 0.04;\ntransformed.y += w;\nvWelt = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    s.vertexShader = "uniform float zeit;\nvarying vec3 vWelt;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat see = (1.0 + 3.6 * clamp((position.z - 70.0) / 260.0, 0.0, 1.0)) * clamp((position.z + 20.0) / 60.0, 0.3, 1.0);\nfloat w = (sin(position.z * 0.22 + zeit * 1.6) * 0.18 + sin(position.x * 0.13 + position.z * 0.07 + zeit * 1.1) * 0.12) * see + sin(position.x * 0.5 - zeit * 2.3) * 0.04;\ntransformed.y += w;\nvWelt = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     // Im Rumpf (3,2 x 10,6 m) kein Wasser
     s.fragmentShader = "uniform vec2 boote[6];\nvarying vec3 vWelt;\n" + s.fragmentShader.replace("void main() {", "void main() {\nfor (int i = 0; i < 6; i++) { if (abs(vWelt.x - boote[i].x) < 1.55 && abs(vWelt.z - boote[i].y) < 5.25) discard; }");
   };
-  const m = new THREE.Mesh(geo, mat); m.position.y = 0.05; scene.add(m);
+  const m = new THREE.Mesh(geo, mat); m.position.y = 0.05; scene.add(m); wasserFlaeche = m;
 }
 // Raue See am 6. Juni: draußen bis rund 1,5 m Welle, zum Strand hin flacher (gleiche Formel wie im Shader)
-const seeGang = (z) => 1 + 3.6 * Math.max(0, Math.min(1, (z - 70) / 260));
-function wellenHoehe(x, z, t) { return 0.05 + (Math.sin(z * 0.22 + t * 1.6) * 0.18 + Math.sin(x * 0.13 + z * 0.07 + t * 1.1) * 0.12) * seeGang(z); }
+// Im flachen Wasser am Strand nur kleine Wellen
+const seeGang = (z) => (1 + 3.6 * Math.max(0, Math.min(1, (z - 70) / 260))) * Math.max(0.3, Math.min(1, (z + 20) / 60));
+function wellenHoehe(x, z, t) { return PEGEL + 0.05 + (Math.sin(z * 0.22 + t * 1.6) * 0.18 + Math.sin(x * 0.13 + z * 0.07 + t * 1.1) * 0.12) * seeGang(z); }
 
 // ===================== Kollision: Kästen in einem Raster =====================
 
@@ -268,7 +276,7 @@ function strahl(o, r, weit = 450) {
   for (let t = 0.3; t < weit; t += t < 30 ? 0.25 : 0.6) {
     const x = o.x + r.x * t, y = o.y + r.y * t, z = o.z + r.z * t;
     if (y < hoehe(x, z)) return {t, x, y, z, art: z > 38 && y < 0.3 ? "wasser" : "erde"};
-    if (y < 0.05 && hoehe(x, z) < 0) return {t, x, y: 0.05, z, art: "wasser"};
+    if (y < PEGEL + 0.05 && hoehe(x, z) < PEGEL) return {t, x, y: PEGEL + 0.05, z, art: "wasser"};
     for (const k of kaestenBei(x, z)) if (k.aktiv && !k.durchsichtig && x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1 && y > k.y0 && y < k.y1) return {t, x, y, z, art: k.art || "beton"};
     vorher = t;
   }

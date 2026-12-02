@@ -233,6 +233,8 @@ const M = {
   dunkel: new THREE.MeshLambertMaterial({color: 0x141414}),
   boot: new THREE.MeshLambertMaterial({color: 0x56645c}),
   bootInnen: new THREE.MeshLambertMaterial({color: 0x48544d}),
+  // Bootsboden aus Sperrholz, nass und abgetreten: heller als die Stiefel
+  bootBoden: new THREE.MeshLambertMaterial({color: 0x7a7262}),
   draht: new THREE.MeshLambertMaterial({color: 0x3a3631}),
   schild: new THREE.MeshLambertMaterial({color: 0xd8cfb0}),
   unsichtbar: new THREE.MeshBasicMaterial({visible: false})
@@ -271,6 +273,10 @@ function hRoh(x, z) {
 }
 // Laufgräben: Hauptgraben oben an der Hangkante mit Schützenauftritt zur See hin, dazu Verbindungsgräben im Zickzack
 const GRABEN_Z = -149, GRAEBEN = [];
+// Wasserstand über dem Stand bei der Landung (Flut); die Wasserfläche wird mit angehoben
+let PEGEL = 0, wasserFlaeche = null;
+// Durchgänge in langen Hindernissen (Lücken in den Wallhecken); quer = Richtung, in der man hindurchgeht
+const DURCHGAENGE = [];
 function grabenTiefe(x, z) {
   if (z > -125 || z < -460) return 0;
   let tiefe = 0;
@@ -378,19 +384,21 @@ function baueGelaende() {
 const wasserZeit = {value: 0};
 const wasserBoote = {value: Array.from({length: 6}, () => new THREE.Vector2(9999, 9999))};
 function baueWasser() {
-  const geo = new THREE.PlaneGeometry(900, 620, 180, 124); geo.rotateX(-Math.PI / 2); geo.translate(0, 0, 330);
+  // Reicht bis an den Kiesdamm, damit die Flut den Strand hinaufsteigen kann
+  const geo = new THREE.PlaneGeometry(900, 700, 180, 140); geo.rotateX(-Math.PI / 2); geo.translate(0, 0, 290);
   const mat = new THREE.MeshPhongMaterial({color: 0x3c5258, specular: 0x6a7a80, shininess: 40, transparent: true, opacity: 0.86});
   mat.onBeforeCompile = (s) => {
     s.uniforms.zeit = wasserZeit; s.uniforms.boote = wasserBoote;
-    s.vertexShader = "uniform float zeit;\nvarying vec3 vWelt;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat see = 1.0 + 3.6 * clamp((position.z - 70.0) / 260.0, 0.0, 1.0);\nfloat w = (sin(position.z * 0.22 + zeit * 1.6) * 0.18 + sin(position.x * 0.13 + position.z * 0.07 + zeit * 1.1) * 0.12) * see + sin(position.x * 0.5 - zeit * 2.3) * 0.04;\ntransformed.y += w;\nvWelt = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    s.vertexShader = "uniform float zeit;\nvarying vec3 vWelt;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat see = (1.0 + 3.6 * clamp((position.z - 70.0) / 260.0, 0.0, 1.0)) * clamp((position.z + 20.0) / 60.0, 0.3, 1.0);\nfloat w = (sin(position.z * 0.22 + zeit * 1.6) * 0.18 + sin(position.x * 0.13 + position.z * 0.07 + zeit * 1.1) * 0.12) * see + sin(position.x * 0.5 - zeit * 2.3) * 0.04;\ntransformed.y += w;\nvWelt = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     // Im Rumpf (3,2 x 10,6 m) kein Wasser
     s.fragmentShader = "uniform vec2 boote[6];\nvarying vec3 vWelt;\n" + s.fragmentShader.replace("void main() {", "void main() {\nfor (int i = 0; i < 6; i++) { if (abs(vWelt.x - boote[i].x) < 1.55 && abs(vWelt.z - boote[i].y) < 5.25) discard; }");
   };
-  const m = new THREE.Mesh(geo, mat); m.position.y = 0.05; scene.add(m);
+  const m = new THREE.Mesh(geo, mat); m.position.y = 0.05; scene.add(m); wasserFlaeche = m;
 }
 // Raue See am 6. Juni: draußen bis rund 1,5 m Welle, zum Strand hin flacher (gleiche Formel wie im Shader)
-const seeGang = (z) => 1 + 3.6 * Math.max(0, Math.min(1, (z - 70) / 260));
-function wellenHoehe(x, z, t) { return 0.05 + (Math.sin(z * 0.22 + t * 1.6) * 0.18 + Math.sin(x * 0.13 + z * 0.07 + t * 1.1) * 0.12) * seeGang(z); }
+// Im flachen Wasser am Strand nur kleine Wellen
+const seeGang = (z) => (1 + 3.6 * Math.max(0, Math.min(1, (z - 70) / 260))) * Math.max(0.3, Math.min(1, (z + 20) / 60));
+function wellenHoehe(x, z, t) { return PEGEL + 0.05 + (Math.sin(z * 0.22 + t * 1.6) * 0.18 + Math.sin(x * 0.13 + z * 0.07 + t * 1.1) * 0.12) * seeGang(z); }
 
 // ===================== Kollision: Kästen in einem Raster =====================
 
@@ -436,7 +444,7 @@ function strahl(o, r, weit = 450) {
   for (let t = 0.3; t < weit; t += t < 30 ? 0.25 : 0.6) {
     const x = o.x + r.x * t, y = o.y + r.y * t, z = o.z + r.z * t;
     if (y < hoehe(x, z)) return {t, x, y, z, art: z > 38 && y < 0.3 ? "wasser" : "erde"};
-    if (y < 0.05 && hoehe(x, z) < 0) return {t, x, y: 0.05, z, art: "wasser"};
+    if (y < PEGEL + 0.05 && hoehe(x, z) < PEGEL) return {t, x, y: PEGEL + 0.05, z, art: "wasser"};
     for (const k of kaestenBei(x, z)) if (k.aktiv && !k.durchsichtig && x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1 && y > k.y0 && y < k.y1) return {t, x, y, z, art: k.art || "beton"};
     vorher = t;
   }
@@ -547,7 +555,7 @@ function figurMat(art) {
   if (FIGUR_MAT[art]) return FIGUR_MAT[art];
   const f = FIGUR_FARBEN[art], m = {};
   for (const k in f) m[k] = new THREE.MeshLambertMaterial({color: f[k]});
-  m.holz = new THREE.MeshLambertMaterial({color: 0x5a3a22}); m.metall = new THREE.MeshLambertMaterial({color: 0x1c1c1c});
+  m.holz = new THREE.MeshLambertMaterial({color: 0x5a3a22}); m.schuh = new THREE.MeshLambertMaterial({color: art === "gi" ? 0x3b2a1c : 0x1a1714}); m.metall = new THREE.MeshLambertMaterial({color: 0x1c1c1c});
   return FIGUR_MAT[art] = m;
 }
 const weste_mat = new THREE.MeshLambertMaterial({color: 0x8c8a70});
@@ -559,6 +567,8 @@ function soldat(art, waffe = "gewehr") {
     const ober = kapsel(0.075, 0.34, m.hose); ober.position.y = -0.22; huefte.add(ober);
     const knie = new THREE.Group(); knie.position.y = -0.45; huefte.add(knie);
     const unter = kapsel(0.064, 0.32, art === "gi" ? m.stiefel : m.stiefel); unter.position.y = -0.2; knie.add(unter);
+    // Stiefel: Schnürschuh mit Gamasche (GI) bzw. Knobelbecher (Deutsche)
+    const fuss = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.26), m.schuh); fuss.position.set(0, -0.42, 0.05); fuss.castShadow = true; knie.add(fuss);
     return {huefte, knie};
   };
   const arm = (sx) => {
@@ -655,6 +665,30 @@ function pfahl(x, z) {
   PFAHLMINEN.push({x, y: h + 2.72, z: z - 1.5, m: mine, scharf: true});
   sperre(x - 0.25, x + 0.25, h - 2, h + 2.6, z - 1.7, z + 0.2);
 }
+// Holzrampe: langer Balken, zum Meer hin flach auf dem Sand, landwärts auf zwei Stützen, oben oft eine Tellermine.
+// Ein Boot sollte bei Flut auflaufen, kippen oder auf die Mine fahren.
+function holzrampe(x, z, mitMine) {
+  const h = hoehe(x, z), g = new THREE.Group(); g.position.set(x, h, z); g.rotation.y = (zufall() - 0.5) * 0.3; scene.add(g);
+  const balken = new THREE.CylinderGeometry(0.15, 0.17, 5.5, 7); balken.rotateX(-1.237); balken.translate(0, 0.9, 0);
+  const teile = [balken];
+  for (const sx of [-0.35, 0.35]) { const b = new THREE.CylinderGeometry(0.1, 0.11, 1.8, 6); b.rotateZ(sx * 0.35); b.translate(sx, 0.88, -2.3); teile.push(b); }
+  const m = new THREE.Mesh(mergeGeometries(teile), M.holz); m.castShadow = true; g.add(m);
+  sperre(x - 0.45, x + 0.45, h - 2, h + 1.9, z - 2.8, z + 2.8);
+  if (mitMine) {
+    const mine = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 12), M.stahl); mine.position.set(0, 1.86, -2.5); mine.rotation.x = 0.33; g.add(mine);
+    PFAHLMINEN.push({x, y: h + 1.86, z: z - 2.5, m: mine, scharf: true});
+  }
+}
+// Belgisches Tor („Element C“): Stahlgitter, 3 m breit und 2,5 m hoch, nach hinten abgestützt – ganz außen im Wasser
+function belgischesTor(x, z) {
+  const h = hoehe(x, z), teile = [], stab = (bx, by, bz, px, py, pz, rx = 0) => { const b = new THREE.BoxGeometry(bx, by, bz); if (rx) b.rotateX(rx); b.translate(px, py, pz); teile.push(b); };
+  for (const sx of [-1.5, -0.75, 0, 0.75, 1.5]) stab(0.1, 2.5, 0.1, sx, 1.25, 0);
+  for (const y of [0.1, 1.25, 2.45]) stab(3.1, 0.1, 0.1, 0, y, 0);
+  for (const sx of [-1.5, 0, 1.5]) { stab(0.1, 3.4, 0.1, sx, 1.25, -1.2, -0.8); stab(0.1, 0.1, 2.9, sx, 0.05, -1.45); }
+  const m = new THREE.Mesh(mergeGeometries(teile), M.rost); m.position.set(x, h - 0.05, z); m.rotation.y = (zufall() - 0.5) * 0.25; m.castShadow = true; scene.add(m);
+  kasten(x - 1.6, x + 1.6, h - 2, h + 2.5, z - 2.9, z + 0.1, M.unsichtbar).art = "stahl";
+}
+
 // Ausgebrannter Sherman, liegengebliebenes Landungsboot
 const RAUCHQUELLEN = [];
 function sherman(x, z, dreh) {
@@ -850,7 +884,7 @@ for (const u of UNTERSTAENDE) grabenZug([[u.x, GRABEN_Z - 1.8], [u.x, GRABEN_Z -
 // Hohlweg durch den Bocage: tief eingeschnitten zwischen den Wallhecken; kreuzt die Querhecken bei x = 0
 const HOHLWEG = [[0, -238], [3, -258], [0, -280], [-4, -305], [0, -330], [3, -355], [0, -380], [-3, -400], [0, -438]];
 grabenZug(HOHLWEG, 2.2, 3.4, 1.0);
-let bauHaus = null;
+let bauHaus = null, brecheHauswand = () => 0;
 const HAEUSER = [], FENSTERGLAS = [];
 M.glas = new THREE.MeshLambertMaterial({color: 0xa8bcc6, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide});
 function grabenY(x) { return hoehe(x, GRABEN_Z + 1); }
@@ -915,41 +949,57 @@ function baueGraben() {
 
   // Feste Hausteile (Mauern, Dielen, Treppen, Rahmen) werden je Material zu einem Netz zusammengefasst –
   // das spart Zeichenaufrufe; die Kollision bleibt als unsichtbarer Kasten. Glas und Möbel bleiben einzeln (zerbrechlich).
-  let haufen = null;
+  let haufen = null, hausJetzt = null;
   function festKasten(x0, x1, y0, y1, z0, z1, mat, opt = {}) {
     if (!haufen) return kasten(x0, x1, y0, y1, z0, z1, mat, opt);
     const k = opt.kollision === false ? null : kasten(x0, x1, y0, y1, z0, z1, M.unsichtbar, opt);
     const geo = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); geo.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     if (UVS.has(mat)) weltUV(geo, UVS.get(mat));
     if (!haufen.has(mat)) haufen.set(mat, []);
-    haufen.get(mat).push(geo);
+    const eintrag = {geo, k, mat, box: [x0, x1, y0, y1, z0, z1]};
+    haufen.get(mat).push(eintrag);
+    if (opt.bresche && hausJetzt) hausJetzt.bloecke.push(eintrag);
     return k;
   }
   function verschmelzeHaus() {
-    for (const [mat, liste] of haufen) { const m = new THREE.Mesh(mergeGeometries(liste), mat); m.castShadow = true; m.receiveShadow = true; scene.add(m); }
-    haufen = null;
+    for (const [mat, liste] of haufen) {
+      const m = new THREE.Mesh(mergeGeometries(liste.map(e => e.geo)), mat); m.castShadow = true; m.receiveShadow = true; scene.add(m);
+      if (hausJetzt) hausJetzt.meshes.set(mat, {m, liste});
+    }
+    haufen = null; hausJetzt = null;
   }
 
   // Wand mit Öffnungen: achse "x" = Wand läuft in x (Dicke in z von q0 bis q1), "z" umgekehrt
   function wandMitOeffnungen(achse, a0, a1, q0, q1, y0, y1, oeffnungen) {
-    const stueck = (a, b, u, o) => { if (b - a < 0.02 || o - u < 0.02) return; achse === "x" ? festKasten(a, b, u, o, q0, q1, stein) : festKasten(q0, q1, u, o, a, b, stein); };
-    let pos = a0;
-    for (const l of oeffnungen.slice().sort((p, q) => p.a - q.a)) {
-      stueck(pos, l.a, y0, y1);
-      stueck(l.a, l.b, y0, l.unten);
-      stueck(l.a, l.b, l.oben, y1);
-      pos = l.b;
+    const stueck = (a, b, u, o) => {
+      if (b - a < 0.02 || o - u < 0.02) return;
+      const na = Math.ceil((b - a) / 1.6), nu = Math.ceil((o - u) / 1.4);
+      for (let i = 0; i < na; i++) for (let j = 0; j < nu; j++) {
+        const pa = a + (b - a) * i / na, pb = a + (b - a) * (i + 1) / na, pu = u + (o - u) * j / nu, po = u + (o - u) * (j + 1) / nu;
+        achse === "x" ? festKasten(pa, pb, pu, po, q0, q1, stein, {bresche: true}) : festKasten(q0, q1, pu, po, pa, pb, stein, {bresche: true});
+      }
+    };
+    // Wand in senkrechte Streifen zerlegen (an allen Kanten der Öffnungen); in jedem Streifen nur zwischen den
+    // Öffnungen mauern – so bleiben übereinanderliegende Fenster (Erd- und Obergeschoss) und Fenster über der Tür frei
+    const kanten = [...new Set([a0, a1, ...oeffnungen.flatMap(l => [l.a, l.b])].filter(k => k >= a0 && k <= a1))].sort((p, q) => p - q);
+    for (let i = 0; i + 1 < kanten.length; i++) {
+      const s0 = kanten[i], s1 = kanten[i + 1], mitte = (s0 + s1) / 2;
+      const hier = oeffnungen.filter(l => l.a < mitte && l.b > mitte).sort((p, q) => p.unten - q.unten);
+      let u = y0;
+      for (const l of hier) { stueck(s0, s1, u, l.unten); u = Math.max(u, l.oben); }
+      stueck(s0, s1, u, y1);
+    }
+    for (const l of oeffnungen) {
 
       // Fensterglas mit Sprossenkreuz; die Scheibe hält auf, lässt aber durchsehen
       if (l.glas) {
         const m = (q0 + q1) / 2, k = achse === "x" ? kasten(l.a, l.b, l.unten, l.oben, m - 0.03, m + 0.03, M.glas, {durchsichtig: true}) : kasten(m - 0.03, m + 0.03, l.unten, l.oben, l.a, l.b, M.glas, {durchsichtig: true});
         k.glas = true; k.mesh.castShadow = false; k.mesh.renderOrder = 2; FENSTERGLAS.push(k);
         const mitteA = (l.a + l.b) / 2, mitteY = (l.unten + l.oben) / 2;
-        if (achse === "x") { festKasten(mitteA - 0.025, mitteA + 0.025, l.unten, l.oben, m - 0.04, m + 0.04, rahmen, {kollision: false}); festKasten(l.a, l.b, mitteY - 0.025, mitteY + 0.025, m - 0.04, m + 0.04, rahmen, {kollision: false}); }
-        else { festKasten(m - 0.04, m + 0.04, l.unten, l.oben, mitteA - 0.025, mitteA + 0.025, rahmen, {kollision: false}); festKasten(m - 0.04, m + 0.04, mitteY - 0.025, mitteY + 0.025, l.a, l.b, rahmen, {kollision: false}); }
+        if (achse === "x") { festKasten(mitteA - 0.025, mitteA + 0.025, l.unten, l.oben, m - 0.04, m + 0.04, rahmen, {kollision: false, bresche: true}); festKasten(l.a, l.b, mitteY - 0.025, mitteY + 0.025, m - 0.04, m + 0.04, rahmen, {kollision: false, bresche: true}); }
+        else { festKasten(m - 0.04, m + 0.04, l.unten, l.oben, mitteA - 0.025, mitteA + 0.025, rahmen, {kollision: false, bresche: true}); festKasten(m - 0.04, m + 0.04, mitteY - 0.025, mitteY + 0.025, l.a, l.b, rahmen, {kollision: false, bresche: true}); }
       }
     }
-    stueck(pos, a1, y0, y1);
   }
 
   function haus(x, z, b, t, wand, first, tor) {
@@ -959,7 +1009,7 @@ function baueGraben() {
     const zweiStock = !tor && wand >= 4.4, decke = boden + Math.min(2.75, wand - 1.95);
     const H = {x, z, b, t, boden, oben, x0, x1, z0, z1, d, zweiStock, oberBoden: zweiStock ? decke : null, tor};
     HAEUSER.push(H);
-    haufen = new Map();
+    haufen = new Map(); hausJetzt = H; H.bloecke = []; H.meshes = new Map();
 
     // Bodenplatte über dem Gelände; vor der Tür eine Stufe, wenn der Boden höher liegt
     festKasten(x0 + d, x1 - d, h - 1.5, boden, z0 + d, z1 - d, dielen);
@@ -1025,6 +1075,29 @@ function baueGraben() {
     return H;
   }
   bauHaus = haus;
+
+  // Bresche: Blöcke im Umkreis fallen heraus, das Haus wird ohne sie neu zusammengesetzt; Schutt und Staub
+  brecheHauswand = (x, y, z, r) => {
+    let n = 0;
+    for (const H of HAEUSER) {
+      if (!H.bloecke || x < H.x0 - r || x > H.x1 + r || z < H.z0 - r || z > H.z1 + r) continue;
+      const weg = H.bloecke.filter(b => !b.weg && Math.hypot((b.box[0] + b.box[1]) / 2 - x, (b.box[2] + b.box[3]) / 2 - y, (b.box[4] + b.box[5]) / 2 - z) < r);
+      if (!weg.length) continue;
+      for (const b of weg) {
+        b.weg = true; if (b.k) b.k.aktiv = false; n++;
+        const cx = (b.box[0] + b.box[1]) / 2, cy = (b.box[2] + b.box[3]) / 2, cz = (b.box[4] + b.box[5]) / 2;
+        for (let i = 0; i < 4; i++) teilchen(cx, cy, cz, 0x8f8572, 0.9, 2.2, (zufall() - 0.5) * 3, 1 + zufall() * 2, (zufall() - 0.5) * 3, 1.5, 0.6);
+        for (let i = 0; i < 2; i++) { const sx = cx + (zufall() - 0.5) * 2, sz = cz + (zufall() - 0.5) * 2, s = 0.25 + zufall() * 0.35; kasten(sx - s, sx + s, hoehe(sx, sz) - 0.1, hoehe(sx, sz) + s * 0.8, sz - s, sz + s, stein, {kollision: false}); }
+      }
+      for (const [, e] of H.meshes) {
+        if (!weg.some(b => e.liste.includes(b))) continue;
+        const rest = e.liste.filter(q => !q.weg);
+        e.m.geometry.dispose(); e.m.geometry = mergeGeometries(rest.map(q => q.geo));
+      }
+      for (const k of FENSTERGLAS) if (k.aktiv && Math.hypot((k.x0 + k.x1) / 2 - x, (k.y0 + k.y1) / 2 - y, (k.z0 + k.z1) / 2 - z) < r + 0.8) zerbrichGlas(k);
+    }
+    return n;
+  };
   haus(40, -174, 14, 7, 5, 4, false);
   haus(-70, -170, 16, 9, 4, 4.5, true);
   haus(95, -168, 10, 6, 3.2, 3, true);
@@ -1045,7 +1118,7 @@ const BOOT = {g: new THREE.Group(), rampe: new THREE.Group(), x: 8, z: 245, anku
 function baueBoot() {
   const g = BOOT.g; scene.add(g);
   const teil = (bx, by, bz, px, py, pz, m = M.boot) => { const b = new THREE.Mesh(new THREE.BoxGeometry(bx, by, bz), m); b.position.set(px, py, pz); b.castShadow = true; b.receiveShadow = true; g.add(b); return b; };
-  teil(3.2, 0.12, 10.6, 0, -0.06, 0, M.bootInnen);
+  teil(3.2, 0.12, 10.6, 0, -0.06, 0, M.bootBoden);
   // Niedrige Bordwand: stehend schauen die Helme gerade darüber, wer den Kopf nicht einzieht, wird getroffen
   teil(0.14, 1.45, 10.6, 1.6, 0.68, 0); teil(0.14, 1.45, 10.6, -1.6, 0.68, 0);
   teil(3.34, 1.45, 0.14, 0, 0.68, 5.3);
@@ -1095,6 +1168,9 @@ baueBoot();
   // Direkt vor der Rampe (x = 8) bleibt eine Gasse frei, sonst rennt man beim Aussteigen gegen einen Pfahl
   for (const zr of [6, 18, 31]) for (let x = -150; x < 150; x += 7 + zufall() * 5) { const ix = x + (zufall() - 0.5) * 3, iz = zr + (zufall() - 0.5) * 4; if (Math.abs(ix - 8) > 2.6) igel(ix, iz); }
   for (let x = -146; x < 150; x += 11 + zufall() * 6) { const pz = 44 + zufall() * 8; if (Math.abs(x - 8) > 2.6) pfahl(x, pz); }
+  const bootsgasse = (x) => [8, -30, 28, -10, 46, -54].some(b => Math.abs(x - b) < 3.6);
+  for (let x = -150; x < 150; x += 12 + zufall() * 7) { const rz = 36 + zufall() * 5; if (!bootsgasse(x)) holzrampe(x, rz, zufall() < 0.55); }
+  for (let x = -148; x < 150; x += 10 + zufall() * 8) { const tz = 58 + zufall() * 8; if (!bootsgasse(x)) belgischesTor(x, tz); }
   sherman(-18, 14, 0.4); sherman(64, -40, -0.2);
   bootWrack(46, 41, 0.5); bootWrack(-72, 50, -0.3);
   for (let i = 0; i < 9; i++) minenSchild(MINENFELD.x0 + i * 7, MINENFELD.z1 + 1 + (zufall() - 0.5) * 2);
@@ -1271,6 +1347,9 @@ function verwundeter(art, x, z, dreh) {
 function bewegeVerwundete(dt) {
   for (const v of VERWUNDETE) {
     const u = v.g.userData, t = laufzeit + v.phase;
+    // Die Flut kommt über die Verwundeten, die nicht mehr wegkommen
+    if (v.ertrunken) continue;
+    if (v.art !== "sanitaeter" && PEGEL - hoehe(v.x, v.z) > 0.3) { v.ertrunken = true; continue; }
     if (Math.abs(v.x - spieler.x) > 90 || Math.abs(v.z - spieler.z) > 90) continue;
 
     if (v.art === "winkt") {
@@ -1324,17 +1403,32 @@ function bewegeVerwundete(dt) {
     if (v.rufZeit <= 0) {
       v.rufZeit = zs(9, 20);
       const d = Math.hypot(v.x - spieler.x, v.z - spieler.z);
-      if (d < 22 && v.art !== "sanitaeter") ruf(v.art === "sitzt" ? ["Medic!", "Medic! Over here!", "My leg... my leg!"] : v.art === "kriecht" ? ["Help me!", "Somebody help me!", "I can't feel my legs"] : ["Medic!", "Mama...", "I'm hit! Medic!"], d);
+      if (d < 22 && v.art !== "sanitaeter" && !v.ertrunken) ruf(v.art === "sitzt" ? ["Medic!", "Medic! Over here!", "My leg... my leg!"] : v.art === "kriecht" ? ["Help me!", "Somebody help me!", "I can't feel my legs"] : ["Medic!", "Mama...", "I'm hit! Medic!"], d);
     }
   }
 }
-// Sprachausgabe des Browsers, leise und nur einer zur Zeit
+// Sprachausgabe des Browsers, leise und nur einer zur Zeit.
+// Männerstimmen bevorzugt; die natürlichen Stimmen (Edge: „Online (Natural)“) klingen am echtesten.
+// Gibt es keine Männerstimme, wird die vorhandene Stimme tiefer gestellt.
 let rufLaeuft = false;
+const MAENNERSTIMME = /david|mark|guy|christopher|eric|roger|steffan|andrew|brian|ryan|thomas|daniel|alex|fred|george|james|oliver|stefan|conrad|killian|florian|ralf|male|männlich/i;
+const FRAUENSTIMME = /zira|hedda|katja|amala|female|aria|jenny|michelle|emma|ava|samantha|victoria|karen|moira|susan|hazel|libby|sonia|anna|helena|elsa|seraphina|louisa/i;
+function maennerStimmen(sprache) {
+  const alle = window.speechSynthesis ? speechSynthesis.getVoices() : [], la = (v) => v.lang.replace("_", "-");
+  const maenner = alle.filter(v => MAENNERSTIMME.test(v.name) && !FRAUENSTIMME.test(v.name));
+  const genau = maenner.filter(v => la(v) === sprache), gleicheSprache = maenner.filter(v => la(v).slice(0, 2) === sprache.slice(0, 2));
+  const liste = genau.length ? genau : gleicheSprache;
+  const natuerlich = liste.filter(v => /natural|online|neural/i.test(v.name));
+  return natuerlich.length ? natuerlich : liste;
+}
 function ruf(saetze, abstand, sprache = "en-US") {
   try {
     if (rufLaeuft || !window.speechSynthesis || pausiert || TEST) return;
     const u = new SpeechSynthesisUtterance(saetze[Math.floor(zufallStrand() * saetze.length)]);
-    u.lang = sprache; u.rate = 1.05; u.pitch = sprache === "de-DE" ? 0.95 : 0.8; u.volume = Math.max(0.15, 0.8 - abstand / 30);
+    const stimmen = maennerStimmen(sprache), stimme = stimmen[Math.floor(zufallStrand() * stimmen.length)];
+    u.lang = sprache; u.rate = 1.05; u.volume = Math.max(0.15, 0.8 - abstand / 30);
+    // Jeder Mann klingt etwas anders; ohne Männerstimme deutlich tiefer
+    if (stimme) { u.voice = stimme; u.pitch = 0.85 + zufallStrand() * 0.2; } else u.pitch = 0.5 + zufallStrand() * 0.1;
     u.onend = u.onerror = () => { rufLaeuft = false; };
     rufLaeuft = true; speechSynthesis.speak(u);
     setTimeout(() => { rufLaeuft = false; }, 4000);
@@ -1431,6 +1525,7 @@ function bewegeFeuer(dt) {
   let baumAnteil = 0.18;
   const wall = (ax, az, bx, bz, luecken) => {
     const l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 4);
+    for (const [lx, lz] of luecken) DURCHGAENGE.push({x: lx, z: lz, quer: Math.abs(bx - ax) > Math.abs(bz - az) ? "z" : "x"});
     for (let i = 0; i < n; i++) {
       const x = ax + (bx - ax) * (i + 0.5) / n, z = az + (bz - az) * (i + 0.5) / n;
       if (luecken.some(([lx, lz]) => Math.hypot(lx - x, lz - z) < 4)) continue;
@@ -1506,12 +1601,18 @@ function toete(f, grund) {
 
 const GIS = [];
 {
-  // Acht Mann im eigenen Boot; dazu Männer aus früheren Wellen, die schon am Strand in Deckung liegen
-  for (let i = 0; i < 8; i++) {
+  // Im eigenen Boot drei Reihen zu fünf Gliedern, dicht gedrängt (ein LCVP fasste bis zu 36 Mann); dein Platz ist im zweiten Glied in der Mitte.
+  // Dazu Männer aus früheren Wellen, die schon am Strand in Deckung liegen
+  let i = 0;
+  for (let reihe = 0; reihe < 5; reihe++) for (const lx of [-0.95, 0, 0.95]) {
+    if (reihe === 1 && lx === 0) continue;
     const g = soldat("gi"); BOOT.g.add(g);
-    const lx = (i % 2 ? 0.7 : -0.7), lz = -3.8 + Math.floor(i / 2) * 1.3;
-    g.position.set(lx, 0, lz); g.rotation.y = Math.PI;
-    GIS.push({g, i, zustand: "boot", lx, lz, x: 0, z: 0, ziele: [], warte: 0, phase: zufall() * 6, faellt: [2, 5].includes(i) ? 1.5 + zufall() * 3 : i === 7 ? 14 : -1, schuss: 2 + zufall() * 4});
+    const lz = -4.0 + reihe * 1.15 + (zufall() - 0.5) * 0.15, vx = lx + (zufall() - 0.5) * 0.12;
+    // Geduckt sinken die Füße sonst in den Bootsboden
+    g.position.set(vx, 0.15, lz); g.rotation.y = Math.PI + (zufall() - 0.5) * 0.25;
+    // Wer vorn an der Rampe steht, trifft das MG zuerst
+    GIS.push({g, i, zustand: "boot", lx: vx, lz, x: 0, z: 0, ziele: [], warte: 0, phase: zufall() * 6, faellt: [0, 2, 5].includes(i) ? 0.6 + zufall() * 3 : i === 9 ? 14 : -1, schuss: 2 + zufall() * 4, seekrank: lx !== 0 && zufall() < 0.45});
+    i++;
   }
   for (let i = 0; i < 14; i++) {
     const x = -90 + zufall() * 190, z = i < 9 ? -57 - zufall() * 2 : 6 + zufall() * 25, g = soldat("gi");
@@ -1534,7 +1635,7 @@ function giWeg(gi) {
 
 // ===================== Spieler =====================
 
-const spieler = {x: 0, z: 0, fuss: 0, vy: 0, yaw: 0, pitch: -0.05, hocke: 0, leben: 100, letzterTreffer: 99, imBoot: true, bx: 0, bz: 2.4, amBoden: true, laeuft: false, rennt: false};
+const spieler = {x: 0, z: 0, fuss: 0, vy: 0, yaw: 0, pitch: -0.05, hocke: 0, leben: 100, letzterTreffer: 99, imBoot: true, bx: 0, bz: -2.85, amBoden: true, laeuft: false, rennt: false};
 const vorrat = {schuss: 8, reserve: 64, granaten: 4, bangalore: 0, ladung: 2};
 const statistik = {schuesse: 0, treffer: 0, granaten: 0, gefallen: 0, start: 0};
 const tasten = {};
@@ -1686,7 +1787,7 @@ function gefallen(quelle) {
   // Im Realismus-Modus und bei einer Mine: Blick von außen, wie der Körper durch die Luft fliegt
   const knall = todesKnall && laufzeit - todesKnall.zeit < 0.3 ? todesKnall : null;
   const aussen = REAL && knall && (knall.typ === "smine" || knall.typ === "mine");
-  STERBEN = {zeit: 0, dauer: aussen ? 5 : 3.2, quelle, start: new THREE.Vector3(spieler.x, auge(), spieler.z), yaw: spieler.yaw, pitch: spieler.pitch};
+  STERBEN = {zeit: 0, dauer: aussen ? 5 : 1.7, quelle, start: new THREE.Vector3(spieler.x, auge(), spieler.z), yaw: spieler.yaw, pitch: spieler.pitch};
   feuerHalten = false; zielen = false; fernglas = false; tasten.Feuer = false;
   W().modell.visible = false;
   if (aussen) {
@@ -1698,7 +1799,7 @@ function gefallen(quelle) {
 }
 // Die letzten Sekunden: Kamera sackt zu Boden (oder fährt bei der Mine aus dem Kopf heraus), das Bild wird blass und unscharf
 function bewegeSterben(dt) {
-  const S = STERBEN, t = Math.min(1, S.zeit / 1.4);
+  const S = STERBEN, t = Math.min(1, S.zeit / (S.koerper ? 1.4 : 0.65));
   S.zeit += dt;
   if (S.koerper) {
     const k = S.koerper, g = k.g;
@@ -1706,7 +1807,7 @@ function bewegeSterben(dt) {
     // Körper fliegt, dreht sich und schlägt auf
     if (!k.liegt) {
       k.v.y -= 9.8 * dt; g.position.addScaledVector(k.v, dt); g.rotation.x += k.dreh.x * dt; g.rotation.z += k.dreh.z * dt;
-      const boden = Math.max(hoehe(g.position.x, g.position.z), -1.4);
+      const boden = Math.max(hoehe(g.position.x, g.position.z), PEGEL - 1.4);
       if (g.position.y <= boden && k.v.y < 0) { k.liegt = true; g.position.y = boden; g.rotation.set(0, g.rotation.y, 0); g.userData.fall = 1; bewegeSoldat(g, 0, 0, "steh"); blutFleck(g.position.x, g.position.z, 0.6); }
     }
 
@@ -1795,7 +1896,7 @@ function wechsleSoldat(tot) {
 
   // Den Kameraden übernehmen: seine Stelle, seine Ausrüstung; Sprengladung und Bangalore nimmt er mit auf
   const alterName = spielerName;
-  spieler.x = gi.x; spieler.z = gi.z; spieler.fuss = Math.max(hoehe(gi.x, gi.z), -1.45); spieler.vy = 0; spieler.imBoot = false;
+  spieler.x = gi.x; spieler.z = gi.z; spieler.fuss = Math.max(hoehe(gi.x, gi.z), PEGEL - 1.45); spieler.vy = 0; spieler.imBoot = false;
   spieler.leben = 100; spieler.verwundet = false; spieler.verbunden = false; spieler.letzterTreffer = 99; spieler.hocke = 1; spieler.warnte = false;
   gi.zustand = "gefallen"; gi.g.visible = false; gi.uebernommen = true;
   if (tot) vermerkeGefallen(alterName);
@@ -1817,12 +1918,25 @@ function verbinde() {
   melde("Verbandspäckchen …", 2);
   arbeit = {zeit: 4, gesamt: 4, x: spieler.x, z: spieler.z, fertig: () => { spieler.verbunden = true; melde("Verbunden. Die Blutung steht – aber du bleibst verwundet.", 3); zeigeMunition(); }};
 }
+// Ist keiner mehr da, kommt mit dem Mann der nächsten Welle ein kleiner Trupp: er wird der neuen Kompanie zugeteilt
+function neuerTrupp(n) {
+  const stufe = zielNr >= 6 ? 3 : zielNr >= 5 ? 2 : 0;
+  let gesetzt = 0;
+  for (let k = 0; k < n; k++) {
+    const g = soldat("gi");
+    let [x, z] = kiSchieben(spieler.x + (k - (n - 1) / 2) * 2.2 + (zufall() - 0.5), zielNr === 9 ? GRABEN_Z + 0.4 : spieler.z + 2 + zufall() * 3, hoehe(spieler.x, spieler.z));
+    g.position.set(x, Math.max(hoehe(x, z), PEGEL - 1.4), z); g.rotation.y = Math.PI; scene.add(g);
+    const gi = {g, i: 300 + GIS.length, zustand: "deckung", x, z, ziele: [], warte: 999, fest: true, stufe, phase: zufall() * 6, faellt: -1, schuss: 2 + zufall() * 4};
+    Object.assign(gi, KAMERAD_NAME(gi)); GIS.push(gi); gesetzt++;
+  }
+  return gesetzt;
+}
 function wiederAufstehen() {
   if (spieler.amMG) verlasseMG();
   spieler.leben = 100; spieler.letzterTreffer = 99; spieler.vy = 0; spieler.verwundet = false; spieler.verbunden = false;
   if (rueckkehr) { spieler.x = rueckkehr.x; spieler.z = rueckkehr.z; }
   else { spieler.x = BOOT.x; spieler.z = BOOT.ankunftZ - 8; spieler.imBoot = false; }
-  spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), -1.45); spieler.hocke = 1;
+  spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45); spieler.hocke = 1;
   vorrat.reserve = Math.max(vorrat.reserve, waffe === "garand" ? 32 : 15); vorrat.granaten = Math.max(vorrat.granaten, 2); zeigeMunition();
   for (const f of FEINDE) { f.sicht = 0; f.feuer = 2 + zufall() * 2; }
 }
@@ -1858,7 +1972,7 @@ document.addEventListener("pointerlockchange", () => {
 $("los").onclick = () => { statistik.start = laufzeit; schliesse(); };
 $("weiter").onclick = schliesse;
 // Ein Gefallener steht nicht wieder auf: am letzten erreichten Abschnitt übernimmt ein Mann der nächsten Welle
-$("nochmal").onclick = () => { vermerkeGefallen(spielerName); const n = neuerName(); spielerName = n.name; spieler.veteran = false; hatSpringfield = false; wiederAufstehen(); schliesse(); melde(`Du bist jetzt ${spielerName} aus der nächsten Welle.`, 3.5); speichereStand(); };
+$("nochmal").onclick = () => { vermerkeGefallen(spielerName); const n = neuerName(); spielerName = n.name; spieler.veteran = false; hatSpringfield = false; wiederAufstehen(); schliesse(); const neu = neuerTrupp(4); melde(`Du bist jetzt ${spielerName} aus der nächsten Welle – mit dir rücken ${neu} Mann nach.`, 4); speichereStand(); };
 $("neu").onclick = () => starteAbschnitt(levelVon(Math.min(zielNr, ZIELE.length) - 1).von);
 $("neustart").onclick = () => starteAbschnitt(0);
 $("abschnittNeu").onclick = () => starteAbschnitt(Math.min(zielNr, ZIELE.length - 1));
@@ -1914,7 +2028,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyT" && !spieler.imBoot && (spieler.verwundet || spieler.leben < 60)) wechsleSoldat(false);
   if (e.code === "Space") {
     if (spieler.amNetz) lasseNetzLos();
-    else if (spieler.imBoot && rampeUnten && Math.abs(spieler.bx) > 0.8) springeUeberBord();
+    else if (spieler.imBoot && rampeUnten) springeUeberBord();
     else if (spieler.amBoden) { spieler.vy = 4.6; spieler.amBoden = false; }
   }
 });
@@ -1947,7 +2061,7 @@ function schiesse() {
   const streu = (zielen ? W().streuZiel : (W().huefteStreu || 0.03)) * (spieler.laeuft ? 2 : 1) * (spieler.rennt ? 2 : 1);
   const o = camera.position.clone(), r = (zielen ? zielhilfe(o, blick()) : blick()).add(new THREE.Vector3((zufall() - 0.5) * streu, (zufall() - 0.5) * streu, (zufall() - 0.5) * streu)).normalize();
   const hit = strahl(o, r);
-  let bester = null, bt = hit.t;
+  let bester = null, bt = hit.t, freund = null;
 
   // Fensterscheiben auf dem Weg klirren und zerspringen; die Kugel fliegt weiter
   for (const k of FENSTERGLAS) { if (!k.aktiv) continue; const t = strahlKasten(o, r, k); if (t !== null && t < bt) zerbrichGlas(k); }
@@ -1973,6 +2087,13 @@ function schiesse() {
     const tt = Math.max(0, Math.min(bt, pp.dot(r)));
     if (pp.addScaledVector(r, -tt).length() < 2.2) reagiere(f, "beschuss");
   }
+  // Eigenbeschuss: steht ein Kamerad vor dem Ziel, trifft es ihn
+  for (const gi of GIS) {
+    if (gi.zustand === "gefallen" || gi.zustand === "boot" || gi.abwesend || !gi.g.visible) continue;
+    const t = treffeFigur(o, r, {g: gi.g, geduckt: gi.zustand === "deckung" ? 1 : 0}, bt);
+    if (t !== null && t < bt) { bt = t; bester = null; freund = gi; }
+  }
+  if (freund) toeteGI(freund, "schuss");
   if (bester && bester.zaeh > 1) {
     bester.zaeh--; bester.geduckt = 2.5; bester.alarm = 15;
     { const hp = o.clone().addScaledVector(r, bt); blutSpritzer(hp.x, hp.y, hp.z, 4); }
@@ -2015,6 +2136,14 @@ function zielhilfe(o, r) {
   return bester || r;
 }
 // Schnitt eines Strahls mit einer stehenden Figur (senkrechter Zylinder); Kopf und Schultern genügen
+// Ein Kamerad fällt; von eigener Hand gibt es eine Meldung
+function toeteGI(gi, art, ex, ez) {
+  const g = gi.g;
+  gi.zustand = "gefallen";
+  if (ex !== undefined && ["granate", "stiel", "smine", "mine", "rakete", "ladung"].includes(art) && Math.hypot(g.position.x - ex, g.position.z - ez) < 2.6) zerfetze(g, ex, ez);
+  else blutTreffer(g, g.position.x, g.position.y + 1.3, g.position.z);
+  if (["granate", "rakete", "ladung", "schuss"].includes(art)) { statistik.eigenbeschuss = (statistik.eigenbeschuss || 0) + 1; melde(`Eigenbeschuss! ${gi.name || "Ein Kamerad"} ist gefallen.`, 3); }
+}
 function treffeFigur(o, r, f, weit) {
   const p = f.g.position, rad = 0.3, dx = o.x - p.x, dz = o.z - p.z;
   const a = r.x * r.x + r.z * r.z, b = 2 * (dx * r.x + dz * r.z), c = dx * dx + dz * dz - rad * rad, D = b * b - 4 * a * c;
@@ -2076,7 +2205,7 @@ let letzteExplosion = null;
 function explosion(x, y, z, staerke, typ) {
   letzteExplosion = [x.toFixed(1), y.toFixed(1), z.toFixed(1), typ];
   knallExplosion(x, z, staerke);
-  const wasser = hoehe(x, z) < -0.2 && z > 20;
+  const wasser = hoehe(x, z) < PEGEL - 0.2 && z > -55;
   for (let i = 0; i < 6 * staerke; i++) teilchen(x, y + 0.3, z, 0xffb25a, 0.7 * staerke, 0.25, (zufall() - 0.5) * 6, 2 + zufall() * 4, (zufall() - 0.5) * 6, 1.5, 1);
   for (let i = 0; i < 10 * staerke; i++) teilchen(x + (zufall() - 0.5) * 2, y + zufall(), z + (zufall() - 0.5) * 2, wasser ? 0xdfe6e6 : 0x6a604c, (wasser ? 0.8 : 1.1) * staerke, 1.6 + zufall() * 1.5, (zufall() - 0.5) * 3, (wasser ? 8 : 4) + zufall() * 4, (zufall() - 0.5) * 3, 2.5, 0.85);
   for (let i = 0; i < 6; i++) teilchen(x, y + 1, z, 0x3a3834, 1.5 * staerke, 4 + zufall() * 3, (zufall() - 0.5), 1.5 + zufall(), (zufall() - 0.5), 3, 0.55);
@@ -2097,6 +2226,16 @@ function explosion(x, y, z, staerke, typ) {
     }
   }
   zerstoere(x, y, z, staerke, typ, wasser);
+
+  // Steinwände: Bazooka und Sprengladung reißen ein Loch hinein
+  if (typ === "rakete" || typ === "ladung") brecheHauswand(x, y, z, typ === "ladung" ? 2.6 : 1.7);
+
+  // Eigene Leute in der Nähe trifft es genauso – auch der Beschuss des Strandes
+  for (const gi of GIS) {
+    if (gi.zustand === "gefallen" || gi.zustand === "boot" || gi.abwesend || !gi.g.visible) continue;
+    const gp = gi.g.position;
+    if (Math.hypot(gp.x - x, gp.z - z) < radius * (typ === "einschlag" ? 0.45 : 0.7) && frei(x, y + 0.4, z, gp.x, gp.y + 1.2, gp.z)) toeteGI(gi, typ, x, z);
+  }
   if (nah < radius + 2 && frei(x, y + 0.4, z, spieler.x, auge() - 0.5, spieler.z)) {
     let wucht = (1 - nah / (radius + 2)) * 130;
     if (typ === "smine") wucht *= spieler.hocke > 0.5 ? 0.45 : 1.6;
@@ -2130,12 +2269,55 @@ function reagiere(f, art, wo) {
   if (f.gruppe === "graben" && zufall() < 0.4) f.wechsel = true;
 }
 // Läuft einen Wegpunkt nach dem anderen ab; im Graben auf dem Auftritt
+// KI-Soldaten stoßen an dieselben Hindernisse wie du: Draht, Igel, Pfähle, Mauern, Hecken
+function kiSchieben(x, z, fuss) {
+  const r = 0.3, y0 = fuss + 0.4, y1 = fuss + 1.6;
+  for (let n = 0; n < 2; n++) for (const k of kaestenBei(x, z)) {
+    if (!k.aktiv || k.begehbar) continue;
+    if (x > k.x0 - r && x < k.x1 + r && z > k.z0 - r && z < k.z1 + r) {
+      if (k.y1 <= fuss + 0.45 || y1 <= k.y0 || y0 >= k.y1) continue;
+      const links = x - (k.x0 - r), rechts = k.x1 + r - x, vorn = z - (k.z0 - r), hinten = k.z1 + r - z, m = Math.min(links, rechts, vorn, hinten);
+      if (m === links) x = k.x0 - r; else if (m === rechts) x = k.x1 + r; else if (m === vorn) z = k.z0 - r; else z = k.z1 + r;
+    }
+  }
+  return [x, z];
+}
+// Alle Durchgänge: Heckenlücken, gesprengte Stellen im Draht, die Gassen im Draht am Kiesdamm
+function alleDurchgaenge() {
+  return [...DURCHGAENGE, ...DRAHT.filter(d => d.offen).map(d => ({x: (d.x0 + d.x1) / 2, z: d.z, quer: "z"})), ...GASSEN.map(g => ({x: g, z: DAMM_DRAHT_Z, quer: "z"}))];
+}
+// Festgefahren? Dann zum nächsten Durchgang zwischen hier und dem Ziel, sonst das Ziel aufgeben
+function umgehe(wer, liste, x, z, bewegt, soll, dt) {
+  wer.klemmt = bewegt < soll * 0.3 ? (wer.klemmt || 0) + dt : 0;
+  if (wer.klemmt < 0.8 || !liste.length) return;
+  wer.klemmt = 0;
+  const ziel = liste[0];
+  const kandidaten = alleDurchgaenge().filter(p => p.quer === "z" ? (z - p.z) * (ziel.z - p.z) < 0 : (x - p.x) * (ziel.x - p.x) < 0);
+  const p = kandidaten.sort((a, b) => Math.hypot(a.x - x, a.z - z) + Math.hypot(a.x - ziel.x, a.z - ziel.z) - Math.hypot(b.x - x, b.z - z) - Math.hypot(b.x - ziel.x, b.z - ziel.z))[0];
+  if (!p || wer.umweg === p) { liste.shift(); wer.umweg = null; return; }
+  wer.umweg = p;
+  const s = p.quer === "z" ? Math.sign(z - p.z) || 1 : Math.sign(x - p.x) || 1;
+  const vor = p.quer === "z" ? {x: p.x, z: p.z + s * 2.2, durch: true} : {x: p.x + s * 2.2, z: p.z, durch: true};
+  const nach = p.quer === "z" ? {x: p.x, z: p.z - s * 2.2, durch: true} : {x: p.x - s * 2.2, z: p.z, durch: true};
+  liste.unshift(vor, nach);
+}
+// Einen Kameraden suchen, den der Schütze sieht
+function sucheZielGI(mund) {
+  const kandidaten = GIS.filter(gi => (gi.zustand === "lauf" || gi.zustand === "deckung") && !gi.abwesend && gi.g.visible);
+  for (let n = 0; n < 4 && kandidaten.length; n++) {
+    const gi = kandidaten.splice(Math.floor(zufall() * kandidaten.length), 1)[0], p = gi.g.position, h = gi.zustand === "deckung" ? 0.8 : 1.3;
+    if (Math.hypot(p.x - mund.x, p.z - mund.z) < 200 * umgebung.sicht && frei(mund.x, mund.y, mund.z, p.x, p.y + h, p.z) && !rauchVerdeckt(mund.x, mund.y, mund.z, p.x, p.y + h, p.z)) return gi;
+  }
+  return null;
+}
 function laufeFeind(f, dt) {
   const g = f.g, ziel = f.weg[0], dx = ziel.x - g.position.x, dz = ziel.z - g.position.z, d = Math.hypot(dx, dz);
   if (d < 0.3) { f.weg.shift(); if (!f.weg.length) f.weg = null; return; }
-  const s = Math.min(d, (f.tempo || 3.5) * dt);
-  g.position.x += dx / d * s; g.position.z += dz / d * s;
+  const s = Math.min(d, (f.tempo || 3.5) * dt), ax = g.position.x, az = g.position.z;
+  [g.position.x, g.position.z] = kiSchieben(ax + dx / d * s, az + dz / d * s, g.position.y);
   g.position.y = hoehe(g.position.x, g.position.z);
+  umgehe(f, f.weg, g.position.x, g.position.z, Math.hypot(g.position.x - ax, g.position.z - az), s, dt);
+  if (!f.weg.length) f.weg = null;
   g.rotation.y = Math.atan2(dx, dz); f.phase += dt * (f.tempo || 3.5) * 2.4;
   bewegeSoldat(g, f.phase, f.tempo || 3.5, "lauf");
 }
@@ -2326,8 +2508,10 @@ function bewegePanzer(dt) {
     knallExplosion(m.x, m.z, 1.4);
     for (let i = 0; i < 8; i++) teilchen(m.x, m.y, m.z, i < 3 ? 0xffc070 : 0x8a8478, 0.9, i < 3 ? 0.15 : 1.6, (zufall() - 0.5) * 2, 0.6, (zufall() - 0.5) * 2, 3, 0.8);
     const streu = 1.5 + zufall() * 3.5 + (spieler.laeuft ? 3 : 0), w = zufall() * 6.3;
-    const x = spieler.x + Math.cos(w) * streu, z = spieler.z + Math.sin(w) * streu;
-    setTimeout(() => explosion(x, hoehe(x, z) + 0.3, z, 1.6, "einschlag"), d / 0.75);
+    let x = spieler.x + Math.cos(w) * streu, z = spieler.z + Math.sin(w) * streu, y = hoehe(x, z) + 0.3;
+    // Liegt ein Erdwall dazwischen, schlägt die Granate dort ein
+    { const ziel3 = new THREE.Vector3(x, y, z), r = ziel3.clone().sub(m), l = r.length(); r.normalize(); const h = strahl(m, r, l); if (h.t < l - 0.6) { x = h.x; y = h.y; z = h.z; } }
+    setTimeout(() => explosion(x, y, z, 1.6, "einschlag"), d / 0.75);
   }
 
   // Bug-MG und Turm-MG in Feuerstößen
@@ -2337,7 +2521,9 @@ function bewegePanzer(dt) {
     P.salve--; P.mgZeit = P.salve > 0 ? 0.07 : 1.4 + zufall() * 1.4;
     const m = new THREE.Vector3(P.x + Math.sin(P.dreh) * 3, P.g.position.y + 1.4, P.z + Math.cos(P.dreh) * 3);
     knallMG(m.x, m.z);
-    if (zufall() < trefferChance(d) * 0.22) { schaden(22, "Das MG des Panzers hat dich erwischt."); leuchtspur(m, ziel); }
+    const rz = ziel.clone().sub(m), lz = rz.length(); rz.normalize(); const wall = strahl(m, rz, lz);
+    if (wall.t < lz - 0.6) { einschlag(wall.x, wall.y, wall.z, wall.art); leuchtspur(m, new THREE.Vector3(wall.x, wall.y, wall.z)); }
+    else if (zufall() < trefferChance(d) * 0.22) { schaden(22, "Das MG des Panzers hat dich erwischt."); leuchtspur(m, ziel); }
     else { const ein = new THREE.Vector3(spieler.x + (zufall() - 0.5) * 4, 0, spieler.z + (zufall() - 0.5) * 4); ein.y = hoehe(ein.x, ein.z); einschlag(ein.x, ein.y, ein.z, "erde"); leuchtspur(m, ein); }
   }
 }
@@ -2616,7 +2802,7 @@ function bewegeFeinde(dt) {
     if (f.pruef <= 0) {
       f.pruef = f.alarm > 0 ? 0.15 : 0.3;
       const weit = (f.art === "mg" ? 270 : 220) * umgebung.sicht;
-      f.sieht = !spieler.imBoot && !offenesPanel && d < weit && frei(auge3.x, auge3.y, auge3.z, ziel.x, ziel.y, ziel.z);
+      f.sieht = !spieler.imBoot && !offenesPanel && d < weit && frei(auge3.x, auge3.y, auge3.z, ziel.x, ziel.y, ziel.z) && !rauchVerdeckt(auge3.x, auge3.y, auge3.z, ziel.x, ziel.y, ziel.z);
     }
     f.sicht = f.sieht ? f.sicht + dt : Math.max(0, f.sicht - dt);
 
@@ -2634,12 +2820,25 @@ function bewegeFeinde(dt) {
     if (f.feuer > 0) continue;
     const mg = f.art === "mg", aufDich = f.sieht && f.sicht > (f.alarm > 0 ? 0.35 : 0.8);
     if (mg) {
-      if (f.salve <= 0) { f.salve = (f.zaeh ? 12 : 7) + Math.floor(zufall() * 5); f.ziel = aufDich ? null : {x: spieler.x + (zufall() - 0.5) * 60, z: 10 + zufall() * 50}; }
+      if (f.salve <= 0) { f.salve = (f.zaeh ? 12 : 7) + Math.floor(zufall() * 5); f.ziel = aufDich ? null : {x: spieler.x + (zufall() - 0.5) * 60, z: 10 + zufall() * 50}; f.neueSalve = true; }
       f.salve--; f.feuer = f.salve > 0 ? 0.075 : 1.3 + zufall() * 1.2;
     } else f.feuer = aufDich ? 2.2 + zufall() * 2 : 5 + zufall() * 5;
     const mund = new THREE.Vector3(g.position.x + Math.sin(g.rotation.y) * 0.8, g.position.y + 1.45, g.position.z + Math.cos(g.rotation.y) * 0.8);
     mg ? knallMG(mund.x, mund.z) : knallGewehr(mund.x, mund.z, false);
     teilchen(mund.x, mund.y, mund.z, 0xffd58a, 0.25, 0.06, 0, 0, 0, 0, 1);
+    // Ohne Sicht auf dich: auf einen Kameraden, den er sieht (das MG hält auf einen Mann die ganze Salve)
+    if (!aufDich) {
+      if (!mg || f.neueSalve || (f.zielGI && f.zielGI.zustand === "gefallen")) f.zielGI = sucheZielGI(mund);
+      f.neueSalve = false;
+      const gi = f.zielGI;
+      if (gi && gi.zustand !== "gefallen") {
+        const p = gi.g.position, dd = Math.hypot(p.x - mund.x, p.z - mund.z);
+        const chance = trefferChance(dd) * (mg ? 0.26 : 1) * (gi.zustand === "deckung" ? 0.35 : 1) * (gi.veteran ? 0.6 : 1);
+        if (zufall() < chance) { toeteGI(gi, "feind"); if (mg) leuchtspur(mund, new THREE.Vector3(p.x, p.y + 1.2, p.z)); }
+        else { const q = new THREE.Vector3(p.x + (zufall() - 0.5) * 3, 0, p.z + (zufall() - 0.5) * 3); q.y = Math.max(hoehe(q.x, q.z), 0.05); einschlag(q.x, q.y, q.z, q.y <= 0.1 && q.z > 35 ? "wasser" : "erde"); if (mg) leuchtspur(mund, q); }
+        continue;
+      }
+    }
     if (aufDich || (mg && !f.ziel)) {
       if (zufall() < trefferChance(d) * (mg ? 0.26 : 1)) { schaden(mg ? 22 : 34, mg ? "Ein Feuerstoß aus dem MG hat dich erwischt." : ["gegen", "bocage"].includes(f.gruppe) ? "Ein deutscher Schütze hat dich getroffen." : "Ein Gewehrschütze oben am Hang hat dich getroffen."); if (mg) leuchtspur(mund, ziel); }
       else {
@@ -2723,7 +2922,20 @@ function bewegeGIs(dt) {
     const g = gi.g;
     if (gi.zustand === "gefallen") { if (g.userData.fall < 1) { g.userData.fall = Math.min(1, g.userData.fall + dt * 1.6); bewegeSoldat(g, 0, 0, "steh"); } continue; }
     if (gi.zustand === "boot") {
-      bewegeSoldat(g, 0, 0, "geduckt");
+      const vorne = BOOT.klappeOffen && gi === BOOT.vorne;
+      bewegeSoldat(g, 0, 0, vorne ? "hocke" : "geduckt");
+      g.position.x = gi.lx + (vorne ? 0.45 : 0); g.rotation.y = Math.PI;
+
+      // Seekrank: alle paar Sekunden über die Bordwand beugen und sich übergeben
+      if (gi.seekrank && !rampeUnten && !spieler.anBord && !spieler.amNetz) {
+        gi.uebel = (gi.uebel === undefined ? 8 + zufall() * 25 : gi.uebel) - dt;
+        if (gi.uebel < 3) {
+          const seite = Math.sign(gi.lx); g.rotation.y = seite * Math.PI / 2; g.children[0].rotation.x = 0.95;
+          if (zufall() < dt * 6) { const p = new THREE.Vector3(seite * 1.75, 1.15, gi.lz).applyMatrix4(BOOT.g.matrixWorld); teilchen(p.x, p.y, p.z, 0x9b8c52, 0.12, 0.6, seite * 0.8, -0.5, 0, 1.5, 0.85); }
+          if (!BOOT.seekrankGemeldet && gi.name && spieler.imBoot) { BOOT.seekrankGemeldet = true; melde(gi.name.replace(/^\S+ /, "") + " hängt über der Bordwand und übergibt sich.", 3); }
+          if (gi.uebel < 0) gi.uebel = 12 + zufall() * 25;
+        }
+      }
       if (rampeUnten && bootZeit > FAHRT + gi.i * 0.55) {
         // Raus aus dem Boot: in Weltkoordinaten weiter
         BOOT.g.remove(g); scene.add(g);
@@ -2732,7 +2944,14 @@ function bewegeGIs(dt) {
       }
       continue;
     }
-    if (gi.faellt > 0) { gi.faellt -= dt; if (gi.faellt <= 0) { gi.zustand = "gefallen"; blutTreffer(g, gi.x, g.position.y + 1.3, gi.z); continue; } }
+    if (gi.faellt > 0) {
+      gi.faellt -= dt;
+      if (gi.faellt <= 0) {
+        const mg = FEINDE.filter(f => f.lebt && f.art === "mg").sort((a, b) => Math.hypot(a.g.position.x - gi.x, a.g.position.z - gi.z) - Math.hypot(b.g.position.x - gi.x, b.g.position.z - gi.z))[0];
+        if (!mg) gi.faellt = -1;
+        else { leuchtspur(new THREE.Vector3(mg.g.position.x, mg.g.position.y + 1.45, mg.g.position.z), new THREE.Vector3(gi.x, g.position.y + 1.2, gi.z)); knallMG(mg.g.position.x, mg.g.position.z); toeteGI(gi, "feind"); continue; }
+      }
+    }
 
     // Drahtsperre offen: die Männer am Damm rücken bis an den Hangfuß nach
     if (drahtOffen && gi.zustand === "deckung" && gi.z > -60 && !gi.vor && zufall() < dt * 0.15) { gi.vor = true; const gasse = GASSEN.slice().sort((a, b) => Math.abs(a - gi.x) - Math.abs(b - gi.x))[0], gx = gasse + (zufall() - 0.5) * 1.6; gi.ziele = [{x: gx, z: -60.3}, {x: gx, z: -73}, {x: gasse + (zufall() - 0.5) * 6, z: -86 - zufall() * 4, deckung: true, bleib: true}]; gi.zustand = "lauf"; gi.fest = false; }
@@ -2769,15 +2988,18 @@ function bewegeGIs(dt) {
     const z = gi.ziele[0];
     if (!z) { gi.zustand = "deckung"; gi.fest = true; continue; }
     const dx = z.x - gi.x, dz = z.z - gi.z, d = Math.hypot(dx, dz);
+    if (d < 0.5 && z.durch) { gi.ziele.shift(); continue; }
     if (d < 0.5) { gi.ziele.shift(); gi.zustand = "deckung"; gi.warte = z.bleib ? 999 : 1.5 + zufall() * 2.5; gi.fest = !!z.bleib; continue; }
-    if (gi.z < -60 && (lebende("graben") + lebende("nest")) > 0 && zufall() < dt * (gi.veteran ? 0.005 : 0.012)) { gi.zustand = "gefallen"; blutTreffer(g, gi.x, g.position.y + 1.3, gi.z); continue; }
     if (gi.z < -60) for (const m of MINEN) if (m.scharf && Math.hypot(m.x - gi.x, m.z - gi.z) < 0.7) { loeseMineAus(m, false); gi.zustand = "gefallen"; zerfetze(g, m.x, m.z); break; }
     if (gi.zustand === "gefallen") continue;
-    const tiefe = gi.z > 20 ? -hoehe(gi.x, gi.z) : 0, unterFeuer = gi.z < 75 && !sieg, tempo = (unterFeuer ? 5.3 : 4.2) * (tiefe > 0.3 ? Math.max(0.35, 1 - tiefe * 0.45) : 1);
+    const tiefe = gi.z > -55 ? PEGEL - hoehe(gi.x, gi.z) : 0, unterFeuer = gi.z < 75 && !sieg, tempo = (unterFeuer ? 5.3 : 4.2) * (tiefe > 0.3 ? Math.max(0.35, 1 - tiefe * 0.45) : 1);
     // Kleine Haken statt schnurgerade: jeder läuft seine eigene Linie
     const quer = Math.sin(laufzeit * 1.7 + gi.phase * 0.3 + gi.i) * 0.45;
-    gi.x += (dx / d + (-dz / d) * quer * 0.35) * tempo * dt; gi.z += (dz / d + (dx / d) * quer * 0.35) * tempo * dt; gi.phase += dt * tempo * 2.4;
-    g.position.set(gi.x, Math.max(hoehe(gi.x, gi.z), -1.4), gi.z); g.rotation.y = Math.atan2(dx, dz);
+    const ax = gi.x, az = gi.z;
+    [gi.x, gi.z] = kiSchieben(gi.x + (dx / d + (-dz / d) * quer * 0.35) * tempo * dt, gi.z + (dz / d + (dx / d) * quer * 0.35) * tempo * dt, g.position.y);
+    umgehe(gi, gi.ziele, gi.x, gi.z, Math.hypot(gi.x - ax, gi.z - az), tempo * dt, dt);
+    gi.phase += dt * tempo * 2.4;
+    g.position.set(gi.x, Math.max(hoehe(gi.x, gi.z), PEGEL - 1.4), gi.z); g.rotation.y = Math.atan2(dx, dz);
     bewegeSoldat(g, gi.phase, tempo, unterFeuer && tiefe < 0.7 ? "sprung" : "lauf");
   }
 }
@@ -2843,7 +3065,7 @@ function bewegeBoot(dt) {
       for (let i = 0; i < 4; i++) {
         const g = soldat("gi"), lx = (i % 2 ? 0.7 : -0.7), gi = {g, i: 200 + GIS.length, zustand: "lauf", x: b.x + lx, z: b.z - 6 - Math.floor(i / 2) * 1.2, ziele: [], warte: 0, phase: zufall() * 6, faellt: i === 1 || zufall() < 0.15 ? 2 + zufall() * 4 : -1, schuss: 2 + zufall() * 4};
         Object.assign(gi, KAMERAD_NAME(gi));
-        g.position.set(gi.x, Math.max(hoehe(gi.x, gi.z), -1.4), gi.z); g.rotation.y = Math.PI; gi.ziele = giWeg(gi); GIS.push(gi);
+        g.position.set(gi.x, Math.max(hoehe(gi.x, gi.z), PEGEL - 1.4), gi.z); g.rotation.y = Math.PI; gi.ziele = giWeg(gi); GIS.push(gi);
       }
     }
   }
@@ -2940,7 +3162,7 @@ function bewegeSpieler(dt) {
   // Im Boot dicht gedrängt und geduckt; W/↑ = aufstehen und über die Bordwand schauen (wie vorher)
   const stehtImBoot = tasten.KeyW || tasten.ArrowUp;
   // Ist die Klappe offen, hebt man den Kopf nur bis auf Höhe des Rampenfensters
-  const hockeSoll = tasten.KeyC || tasten.Numpad0 || tasten.Insert ? 1 : spieler.imBoot && !rampeUnten && !stehtImBoot ? (BOOT.klappeOffen ? 0.5 : 1) : 0;
+  const hockeSoll = tasten.KeyC || tasten.Numpad0 || tasten.Insert || spieler.kotzt > 0 ? 1 : spieler.imBoot && !rampeUnten && !stehtImBoot ? (BOOT.klappeOffen ? 0.5 : 1) : 0;
   spieler.hocke += (hockeSoll - spieler.hocke) * Math.min(1, dt * 10);
   let vx = 0, vz = 0;
   if (tasten.KeyW || tasten.ArrowUp) { vx -= Math.sin(spieler.yaw); vz -= Math.cos(spieler.yaw); }
@@ -2959,6 +3181,18 @@ function bewegeSpieler(dt) {
   // Im Boot: festgehalten bis die Rampe fällt, dann nach vorn hinaus
   spieler.reckt = spieler.imBoot && !rampeUnten && stehtImBoot && spieler.hocke < 0.5;
 
+  // Seekrank: im Seegang wird dir langsam übel, aufrecht stehend schneller; der Blick zum Horizont durch die Klappe hilft
+  if (spieler.imBoot && !rampeUnten) {
+    const see = seeGang(BOOT.z) / 4.6;
+    spieler.uebel = Math.min(1, (spieler.uebel || 0) + dt * 0.0034 * see * (spieler.reckt ? 2.6 : BOOT.klappeOffen ? 0.4 : 1));
+    if (spieler.uebel > 0.55 && !spieler.uebelGemeldet) { spieler.uebelGemeldet = true; melde("Dir wird übel. Kopf runter, ruhig atmen – oder durch die Klappe zum Horizont schauen.", 4); }
+    if (spieler.uebel >= 1) {
+      spieler.uebel = 0.45; spieler.kotzt = 2.5; ruckel = 0.3;
+      melde("Du übergibst dich in die Tüte. Es geht wieder – ein bisschen.", 3);
+    }
+  } else spieler.uebel = Math.max(0, (spieler.uebel || 0) - dt * 0.01);
+  if (spieler.kotzt > 0) spieler.kotzt -= dt;
+
   // Durch das offene Rampenfenster: kurz vor dem Strand kommen selten Querschläger hindurch
   if (BOOT.klappeOffen && spieler.imBoot && !rampeUnten) schauVordermann(dt);
   if (spieler.reckt && bootZeit > FAHRT - 11 && zufall() < dt * 0.1) schaden(34, "Ein Schuss traf dich, als du über die Bordwand geschaut hast.");
@@ -2966,7 +3200,7 @@ function bewegeSpieler(dt) {
   // Rampe unten und noch im Boot: der Bootsführer will zurück, nach einer Weile wird man hinausgeschoben
   if (spieler.imBoot && rampeUnten) {
     if (bootZeit > FAHRT + 12 && !BOOT.draengt) { BOOT.draengt = true; melde("„Raus aus meinem Boot! Ich muss zurück!“", 3); }
-    if (bootZeit > FAHRT + 18) { spieler.bz = -6.5; spieler.x = BOOT.g.position.x + spieler.bx; spieler.z = BOOT.g.position.z - 6.6; spieler.imBoot = false; spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), -1.45); melde("Der Bootsführer schiebt dich über die Rampe ins Wasser.", 3); return; }
+    if (bootZeit > FAHRT + 18) { spieler.bz = -6.5; spieler.x = BOOT.g.position.x + spieler.bx; spieler.z = BOOT.g.position.z - 6.6; spieler.imBoot = false; spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45); melde("Der Bootsführer schiebt dich über die Rampe ins Wasser.", 3); return; }
   }
   if (spieler.imBoot) {
     // Im Boot geduckt bewegen; vor dem Fallen der Rampe nur bis an die Rampe heran
@@ -2978,12 +3212,12 @@ function bewegeSpieler(dt) {
       }
     }
     spieler.x = BOOT.g.position.x + spieler.bx; spieler.z = BOOT.g.position.z + spieler.bz; spieler.fuss = BOOT.g.position.y - spieler.bz * Math.sin(BOOT.g.rotation.x) + spieler.bx * Math.sin(BOOT.g.rotation.z) + (spieler.bz < -5.3 ? -0.4 : 0);
-    if (spieler.bz < -6.2) { spieler.imBoot = false; spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), -1.45); }
+    if (spieler.bz < -6.2) { spieler.imBoot = false; spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45); }
     return;
   }
 
   // Tempo: Wasser bremst, ebenso steiles Gelände bergauf
-  const tiefe = spieler.z > 20 && !spieler.anBord ? -hoehe(spieler.x, spieler.z) : 0;
+  const tiefe = spieler.z > -55 && !spieler.anBord ? PEGEL - hoehe(spieler.x, spieler.z) : 0;
   let tempo = spieler.hocke > 0.5 ? 2.2 : spieler.rennt ? 7.4 : 4.4;
   if (tiefe > 0.2) tempo *= Math.max(0.32, 1 - tiefe * 0.42);
   if (zielen) tempo *= 0.6;
@@ -2998,7 +3232,7 @@ function bewegeSpieler(dt) {
 
   // Kästen: hinausschieben; auf niedrigen kann man stehen
   const r = 0.35, y0 = spieler.fuss + 0.4, y1 = spieler.fuss + 1.75 - spieler.hocke * 0.6;
-  let boden = Math.max(hoehe(spieler.x, spieler.z), tiefe > 1.45 ? -1.45 : -99);
+  let boden = Math.max(hoehe(spieler.x, spieler.z), tiefe > 1.45 ? PEGEL - 1.45 : -99);
   for (let n = 0; n < 2; n++) for (const k of kaestenBei(spieler.x, spieler.z)) {
     if (!k.aktiv || k.begehbar) continue;
     if (spieler.x > k.x0 - r && spieler.x < k.x1 + r && spieler.z > k.z0 - r && spieler.z < k.z1 + r) {
@@ -3053,6 +3287,7 @@ function schritt(dt) {
   const wv = verwundung();
   wackelYaw = wv * (Math.sin(laufzeit * 1.1) * 0.022 + Math.sin(laufzeit * 2.9) * 0.01);
   wackelPitch = wv * (Math.sin(laufzeit * 1.6) * 0.016 + Math.cos(laufzeit * 3.3) * 0.007);
+  const ub = Math.max(0, (spieler.uebel || 0) - 0.3); wackelYaw += ub * Math.sin(laufzeit * 0.7) * 0.03; wackelPitch += ub * Math.sin(laufzeit * 0.9 + 1) * 0.025 + (spieler.kotzt > 0 ? 0.5 : 0);
   if (spieler.laeuft && spieler.amBoden && wv > 0.15) camera.position.y -= wv * 0.12 * Math.max(0, Math.sin(laufzeit * 4.5));
   // Seitlich neigen: Kopf ein Stück zur Seite, um an Igeln, Ecken und Deckung vorbeizuschauen; nicht durch Wände hindurch
   const neigSoll = (tasten.KeyX || tasten.Numpad3 ? 1 : 0) - (tasten.KeyZ || tasten.Numpad1 ? 1 : 0);
@@ -3082,7 +3317,7 @@ function schritt(dt) {
   $("fernglas").style.display = fernglas && camera.fov < 30 ? "block" : "none";
   if (fernglas || STERBEN) modell.visible = false;
   if (STERBEN) bewegeSterben(dt);
-  $("wasser").style.display = camera.position.y < wellenHoehe(camera.position.x, camera.position.z, laufzeit) - 0.05 && hoehe(spieler.x, spieler.z) < 0 && spieler.z > 20 ? "block" : "none";
+  $("wasser").style.display = camera.position.y < wellenHoehe(camera.position.x, camera.position.z, laufzeit) - 0.05 && hoehe(spieler.x, spieler.z) < PEGEL && spieler.z > -55 ? "block" : "none";
 
   // Erholen, wenn eine Weile nichts trifft
   spieler.letzterTreffer += dt;
@@ -3136,15 +3371,23 @@ const ZEITEN = {
   abend: {name: "abends", uhr: 20.5, himmel: 0xb79d84, oben: 0xe3c7a6, unten: 0x4a3f30, hemi: 1.05, sonne: 0xffae6e, staerke: 1.3, richtung: [230, 55, -40]}
 };
 // Wetter: Nebelweite, Sonne, Grauschleier, Regen und wie weit die Verteidiger sehen
+// Nach „Omaha Beachhead“ (US Army, 1945): Sicht rund 10 Meilen, teils bedeckt, starker Nordwestwind; Dunst und Rauch
+// von Grasbränden verdeckten die Steilküste bis gegen 7:30 Uhr. Die Verteidiger schossen auf eingeschossene Linien –
+// Dunst trifft sie deshalb weniger als die Angreifer; Rauch dagegen verdeckt in beide Richtungen.
 const WETTER = {
-  bedeckt: {name: "bedeckt, windig", nah: 70, fern: 560, sonne: 1, grau: 0, regen: false, sicht: 1},
+  morgen: {name: "Dunst und Rauch, später lichter", nah: 45, fern: 420, sonne: 0.85, grau: 0.12, regen: false, sicht: 1, rauch: "abklingend"},
+  bedeckt: {name: "bedeckt, gute Sicht", nah: 70, fern: 560, sonne: 1, grau: 0, regen: false, sicht: 1},
+  dunst: {name: "Dunst über dem Wasser", nah: 14, fern: 170, sonne: 0.6, grau: 0.3, regen: false, sicht: 0.85},
+  rauch: {name: "Rauch der Grasbrände am Hang", nah: 50, fern: 450, sonne: 0.8, grau: 0.12, regen: false, sicht: 1, rauch: "stark"},
   klar: {name: "aufgeklart", nah: 120, fern: 900, sonne: 1.2, grau: -0.12, regen: false, sicht: 1.05},
   regen: {name: "Regen", nah: 25, fern: 280, sonne: 0.45, grau: 0.35, regen: true, sicht: 0.7},
   nebel: {name: "Nebel", nah: 4, fern: 95, sonne: 0.3, grau: 0.45, regen: false, sicht: 0.38}
 };
 // Wie es war: am 6. Juni früh bedeckt und windig mit rauer See, nachmittags weiter bedeckt;
 // Mitte Juni im Bocage schönes Wetter bis zum großen Sturm ab dem 19. Juni
-const HISTORISCH = [{zeit: "frueh", wetter: "bedeckt", uhr: 7}, {zeit: "nachmittag", wetter: "bedeckt", uhr: 15.5}, {zeit: "abend", wetter: "klar", uhr: 20.5}];
+const HISTORISCH = [{zeit: "frueh", wetter: "morgen", uhr: 7}, {zeit: "nachmittag", wetter: "bedeckt", uhr: 15.5}, {zeit: "abend", wetter: "klar", uhr: 20.5}];
+// Szenarien zur Auswahl: Lagen, die es an diesem Tag wirklich gab – gewählt gelten sie für das ganze Spiel
+const SZENARIEN = ["bedeckt", "dunst", "rauch"];
 const umgebung = {zeitWahl: "historisch", wetterWahl: "historisch", zeit: "frueh", wetter: "bedeckt", sicht: 1, uhr: 6.67, drinnen: false};
 const levelJetzt = () => Math.max(0, LEVEL.indexOf(levelVon(+param.get("abschnitt") || 0)));
 
@@ -3153,8 +3396,8 @@ function setzeUmgebung(zeitWahl, wetterWahl) {
   const hist = HISTORISCH[levelJetzt()];
   // Jedes Level hat seine historische Tageszeit; beim Wetter gibt es nur „wie es war“ oder „Zufall“ (einzelne Wetter nur für Tests)
   zeitWahl = "historisch";
-  if (wetterWahl !== "zufall" && !(TEST && WETTER[wetterWahl])) wetterWahl = "historisch";
-  const zufallsWetter = () => ["bedeckt", "bedeckt", "klar", "regen", "nebel"][Math.floor(Math.random() * 5)];
+  if (wetterWahl !== "zufall" && !SZENARIEN.includes(wetterWahl) && !(TEST && WETTER[wetterWahl])) wetterWahl = "historisch";
+  const zufallsWetter = () => SZENARIEN[Math.floor(Math.random() * SZENARIEN.length)];
   const zk = zeitWahl === "historisch" ? hist.zeit : zeitWahl, wk = wetterWahl === "historisch" ? hist.wetter : wetterWahl === "zufall" ? zufallsWetter() : wetterWahl;
   const Z = ZEITEN[zk], Wt = WETTER[wk];
   Object.assign(umgebung, {zeitWahl, wetterWahl, zeit: zk, wetter: wk, sicht: Wt.sicht, uhr: zeitWahl === "historisch" ? hist.uhr : Z.uhr});
@@ -3170,6 +3413,7 @@ function setzeUmgebung(zeitWahl, wetterWahl) {
   sonnenRichtung.set(...Z.richtung).normalize();
   umgebung.basis = {himmel: scene.background.clone(), hemi: himmelLicht.intensity, sonne: sonne.intensity};
   regenAn(Wt.regen);
+  baueRauch(Wt.rauch || "aus");
 
   // Auswahlfelder nachziehen
   for (const s of document.querySelectorAll("[data-wetter]")) s.value = wetterWahl;
@@ -3215,12 +3459,116 @@ function starteRegenTon() {
   regenAn(WETTER[umgebung.wetter].regen);
 }
 
+// ===================== Rauch der Grasbrände =====================
+
+// Schwaden ziehen mit dem Nordwestwind landeinwärts und nach Osten. Wer im Rauch steht oder dahinter, wird nicht gesehen.
+// „wie es war“: am Morgen dicht, mit der Zeit lichter; „Rauch am Hang“: bleibt dicht.
+const RAUCHWOLKEN = [], RAUCH_GEBIET = [{x0: -110, x1: 120, z0: -118, z1: -70}, {x0: -110, x1: 120, z0: -205, z1: -158}, {x0: -40, x1: 45, z0: -420, z1: -240}];
+let rauchTex = null;
+function baueRauch(modus) {
+  for (const w of RAUCHWOLKEN) scene.remove(w.s);
+  RAUCHWOLKEN.length = 0; umgebung.rauch = modus;
+  if (modus === "aus") return;
+  if (!rauchTex) {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+    const g = cv.getContext("2d"), v = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    v.addColorStop(0, "rgba(255,255,255,0.9)"); v.addColorStop(0.5, "rgba(255,255,255,0.45)"); v.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = v; g.fillRect(0, 0, 128, 128); rauchTex = new THREE.CanvasTexture(cv);
+  }
+  const G = RAUCH_GEBIET[levelJetzt()], n = modus === "stark" ? 36 : 28;
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({map: rauchTex, color: 0xa3a197, transparent: true, depthWrite: false, opacity: 0.5})), r = 8 + Math.random() * 7;
+    s.scale.set(r * 2.6, r * 1.7, 1); scene.add(s);
+    RAUCHWOLKEN.push({s, r, x: G.x0 + Math.random() * (G.x1 - G.x0), z: G.z0 + Math.random() * (G.z1 - G.z0), hub: 0.3 + Math.random() * 2.2});
+  }
+}
+function rauchStaerke() {
+  if (umgebung.rauch === "stark") return 1;
+  if (umgebung.rauch !== "abklingend") return 0;
+  const seit = rampeUnten ? Math.max(0, bootZeit - FAHRT) : 0;
+  return Math.max(0.25, 1 - seit / 600);
+}
+function bewegeRauch(dt) {
+  if (!RAUCHWOLKEN.length) return;
+  const st = rauchStaerke(), G = RAUCH_GEBIET[levelJetzt()];
+  for (const w of RAUCHWOLKEN) {
+    w.x += 0.7 * dt; w.z -= 0.35 * dt;
+    if (w.x > G.x1) w.x = G.x0;
+    if (w.z < G.z0) w.z = G.z1;
+    w.s.position.set(w.x, hoehe(w.x, w.z) + w.hub + w.r * 0.3, w.z);
+    w.s.material.opacity = 0.85 * st;
+  }
+}
+// Liegt Rauch zwischen a und b? Dann sieht keiner den anderen
+function rauchVerdeckt(ax, ay, az, bx, by, bz) {
+  const st = rauchStaerke();
+  if (st < 0.3) return false;
+  const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx * dx + dy * dy + dz * dz || 1;
+  for (const w of RAUCHWOLKEN) {
+    const p = w.s.position, k = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy + (p.z - az) * dz) / l2));
+    if (Math.hypot(p.x - ax - dx * k, p.y - ay - dy * k, p.z - az - dz * k) < w.r * 0.75 * st) return true;
+  }
+  return false;
+}
+
+// ===================== Ein Fotograf am Strand =====================
+
+// Ohne Namen: ein Mann der ersten Welle ohne Gewehr, mit der Kamera vor dem Gesicht, kauert hinter einem Igel.
+// Nach gut anderthalb Minuten läuft er geduckt zurück ins Wasser zu einem Landungsschiff – mit den Filmen.
+const FOTOGRAF = (() => {
+  if (levelJetzt() !== 0 || (+param.get("abschnitt") || 0) > 2) return null;
+  const ig = IGEL.filter(p => Math.abs(p.z - 18) < 4 && p.x > 10 && p.x < 26).sort((a, b) => a.x - b.x)[0];
+  if (!ig) return null;
+  const g = soldat("gi"); scene.add(g); g.userData.waffe.visible = false;
+  const kamera = new THREE.Group(), schwarz = new THREE.MeshLambertMaterial({color: 0x141414}), chrom = new THREE.MeshLambertMaterial({color: 0x9a9a96});
+  { const k = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.085, 0.05), schwarz); kamera.add(k);
+    const o = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.06, 10), chrom); o.rotation.x = Math.PI / 2; o.position.z = 0.05; kamera.add(o); }
+  kamera.position.set(0, 1.58, 0.2); g.userData.koerper.add(kamera);
+  const x = ig.x + 0.5, z = ig.z + 1.3;
+  g.position.set(x, hoehe(x, z), z); g.rotation.y = Math.PI;
+  return {g, x, z, klick: 2, zurueck: false, weg: false, gemeldet: false};
+})();
+function bewegeFotograf(dt) {
+  const F = FOTOGRAF;
+  if (!F || F.weg) return;
+  const g = F.g, u = g.userData, d = Math.hypot(spieler.x - F.x, spieler.z - F.z);
+
+  // Zurück zum Wasser, wenn die Filme voll sind
+  if (!F.zurueck && rampeUnten && (bootZeit > FAHRT + 95 || spieler.z < -50)) F.zurueck = true;
+  if (F.zurueck) {
+    F.z += 3.4 * dt; F.x += Math.sin(laufzeit * 1.3) * 0.6 * dt;
+    g.position.set(F.x, Math.max(hoehe(F.x, F.z), PEGEL - 1.4), F.z); g.rotation.y = 0;
+    bewegeSoldat(g, laufzeit * 8, 3.4, "sprung");
+    if (F.z > 58) { F.weg = true; g.visible = false; }
+    return;
+  }
+
+  // Kauern, Kamera vor dem Gesicht, langsam über den Strand schwenken
+  bewegeSoldat(g, 0, 0, "zielen");
+  u.beine[0].huefte.rotation.x = -1.2; u.beine[1].huefte.rotation.x = -0.3; u.beine[0].knie.rotation.x = 1.9; u.beine[1].knie.rotation.x = 1.5; u.koerper.position.y = -0.5;
+  g.rotation.y = Math.PI + Math.sin(laufzeit * 0.25) * 0.5;
+
+  // Auslösen: man hört den Verschluss, wenn man nah genug ist
+  F.klick -= dt;
+  if (F.klick <= 0) { F.klick = 2 + zufall() * 4; if (d < 9) rauschen(0.03, "highpass", 4500, 0.18, 9); }
+  if (!F.gemeldet && d < 7 && rampeUnten) { F.gemeldet = true; melde("Hinter dem Igel kauert ein Mann ohne Gewehr. Er fotografiert.", 3.5); }
+}
+
 // Jedes Bild: drinnen oder draußen, Regen bewegen, Uhrzeit
 function bewegeUmgebung(dt) {
   const x = spieler.x, z = spieler.z, y = auge();
   const drinnen = HAEUSER.some(H => x > H.x0 && x < H.x1 && z > H.z0 && z < H.z1 && y < H.oben + 0.5) || BUNKER_LISTE.some(B => B.innen && !B.gesprengt && x > B.innen.x0 - 1.5 && x < B.innen.x1 + 1.5 && z > B.innen.z0 - 2 && z < B.innen.z1 + 2 && y < B.innen.y1 + 1);
   if (drinnen !== umgebung.drinnen) { umgebung.drinnen = drinnen; regenAn(WETTER[umgebung.wetter].regen); }
   bewegeRegen(dt);
+  bewegeRauch(dt);
+
+  // Flut: gelandet wurde auf steigendem Wasser (Niedrigwasser gegen 5:30, Hochwasser gegen 11:30, Tidenhub rund 5,5 m).
+  // Wie bei der Fahrt ist eine Spielminute eine Stunde: ab 7 Uhr steigt das Wasser nach der Gezeitenkurve, am schnellsten
+  // um halb neun, und steht nach viereinhalb Minuten (11:30) am Fuß des Kiesdamms.
+  const tide = (uhr) => (1 - Math.cos(Math.PI * Math.min(1, (uhr - 5.5) / 6))) / 2;
+  const flut = levelJetzt() === 0 ? (rampeUnten ? 0.8 * (tide(7 + Math.max(0, bootZeit - FAHRT) / 60) - tide(7)) / (1 - tide(7)) : 0) : levelJetzt() === 1 ? 0.6 : 0;
+  if (Math.abs(flut - PEGEL) > 0.002) { PEGEL = flut; if (wasserFlaeche) wasserFlaeche.position.y = 0.05 + PEGEL; }
+  bewegeFotograf(dt);
 
   // Gefallene Kameraden vermerken: im nächsten Level stehen sie nicht wieder auf
   for (const gi of GIS) if (gi.zustand === "gefallen" && gi.name && !gi.uebernommen && !gi.abwesend && !gi.vermerkt) { gi.vermerkt = true; vermerkeGefallen(gi.name); }
@@ -3247,7 +3595,7 @@ function merkeInAdresse(name, wert) {
   try { history.replaceState(null, "", url.toString()); } catch (e) {}
 }
 for (const s of document.querySelectorAll("[data-wetter]")) {
-  s.innerHTML = `<option value="historisch">wie es war</option><option value="zufall">Zufall</option>`;
+  s.innerHTML = `<option value="historisch">wie es war</option><option value="zufall">Zufall</option>` + SZENARIEN.map(k => `<option value="${k}">${WETTER[k].name}</option>`).join("");
   s.onchange = () => { setzeUmgebung(umgebung.zeitWahl, s.value); merkeInAdresse("wetter", s.value); };
 }
 
@@ -3307,7 +3655,7 @@ function legeSpringfieldAb(x, z) {
 // ===================== Vordermann an der Rampenklappe =====================
 
 // Der Mann ganz vorn im Boot öffnet auf Zuruf die Klappe und ruft, was er sieht; kurz vor dem Strand ist das gefährlich
-const vordermann = () => GIS.filter(g => g.zustand === "boot").sort((a, b) => a.lz - b.lz)[0];
+const vordermann = () => GIS.filter(g => g.zustand === "boot").sort((a, b) => (a.lz + Math.abs(a.lx) * 0.5) - (b.lz + Math.abs(b.lx) * 0.5))[0];
 const VORDERMANN_RUFE = [
   ["Nothing but water and smoke!", "„Nur Wasser und Rauch!“"],
   ["I can see the bluffs!", "„Ich sehe die Steilküste!“"],
@@ -3317,7 +3665,7 @@ const VORDERMANN_RUFE = [
 ];
 // Auf See schaut er von sich aus zweimal hinaus; unter Beschuss macht er die Klappe nach ein paar Sekunden wieder zu
 function steuereKlappe(dt) {
-  const v = vordermann(); if (!v) return;
+  const v = vordermann(); BOOT.vorne = v; if (!v) return;
   const kurz = v.name ? v.name.replace(/^\S+ /, "") : "Der Vordermann", beschuss = bootZeit > FAHRT - 40;
   for (const t of [FAHRT * 0.45, FAHRT - 75]) if (bootZeit > t && bootZeit - dt <= t && !BOOT.klappeOffen) { BOOT.klappeOffen = true; BOOT.klappeZu = 9; BOOT.meldeZeit = 1.5; klick(); melde(kurz + " öffnet die Klappe und schaut hinaus.", 2.5); }
   if (BOOT.klappeOffen && beschuss && !(BOOT.klappeZu > 0)) BOOT.klappeZu = 2.5 + zufall() * 1.5;
@@ -3331,7 +3679,6 @@ function steuereKlappe(dt) {
 }
 function schauVordermann(dt) {
   const v = vordermann(); if (!v) { BOOT.klappeOffen = false; return; }
-  bewegeSoldat(v.g, 0, 0, "geduckt");
   BOOT.meldeZeit = (BOOT.meldeZeit || 0) - dt;
   if (BOOT.meldeZeit <= 0) {
     BOOT.meldeZeit = 6;
@@ -3572,7 +3919,7 @@ function lasseNetzLos() {
   if (!spieler.amNetz) return;
   const boden = schiffsDuenung(), fall = spieler.fuss - boden, sinkt = schiffsDuenung(laufzeit + 0.25) < boden - 0.05;
   if (fall > 3.4) { melde("Noch zu hoch – weiter hinunter (S)!", 1.5); return; }
-  spieler.amNetz = null; spieler.imBoot = true; spieler.bx = 1.0; spieler.bz = 0.4; spieler.hocke = 1;
+  spieler.amNetz = null; spieler.imBoot = true; spieler.bx = 0; spieler.bz = -2.85; spieler.hocke = 1;
   if (fall > 2.2 || sinkt) { schaden(fall > 2.2 ? 22 : 12, "Hart ins Boot gestürzt."); melde(sinkt ? "Das Boot sackte gerade weg – hart aufgeschlagen, aber drin." : "Zu hoch losgelassen – hart aufgeschlagen, aber drin.", 3); }
   else melde("Im Boot. Gleich legt ihr ab.", 2.5);
   bootZeit = 0; zeigeZiel();
@@ -3582,7 +3929,7 @@ function springeUeberBord() {
   if (!spieler.imBoot || !rampeUnten) return;
   const seite = Math.sign(spieler.bx) || 1;
   spieler.imBoot = false; spieler.x = BOOT.g.position.x + seite * 2.3; spieler.z = BOOT.g.position.z + spieler.bz;
-  spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), -1.45) + 0.4; spieler.vy = 1.5; spieler.amBoden = false;
+  spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45) + 0.4; spieler.vy = 1.5; spieler.amBoden = false;
   melde("Über die Bordwand ins Wasser – weg von der Rampe!", 2.5);
 }
 
@@ -3665,7 +4012,7 @@ function springe(n) {
   for (const gi of GIS) if (gi.zustand === "boot") { BOOT.g.remove(gi.g); scene.add(gi.g); gi.x = BOOT.x + gi.lx; gi.z = 40; gi.zustand = "lauf"; gi.ziele = giWeg(gi); }
   const orte = [[BOOT.x, 66], [BOOT.x, 60], [BOOT.x, 20], [20, -60], [24, -80], [10, -132], [30, -126], [120, -128], [-50, -112], [12, -148], [0, -246]];
   [spieler.x, spieler.z] = orte[n];
-  if (n >= 4) { drahtOffen = true; for (const d of DRAHT) if (Math.abs(d.x0 - 20) < 10) { d.k.aktiv = false; d.m.visible = false; } }
+  if (n >= 4) { drahtOffen = true; for (const d of DRAHT) if (Math.abs(d.x0 - 20) < 10) { d.offen = true; d.k.aktiv = false; d.m.visible = false; } }
   if (n >= 5) for (const f of FEINDE) if (f.gruppe === "nest") toete(f);
   if (n >= 6) for (const f of FEINDE) if (f.gruppe === "graben" || f.gruppe === "loch") toete(f);
   if (n >= 7) for (const f of FEINDE) if (f.gruppe === "ring" || f.gruppe === "werfer") toete(f);
@@ -3685,7 +4032,7 @@ function springe(n) {
     for (const gi of GIS) if (!kameraden.includes(gi) && gi.zustand !== "gefallen") { gi.zustand = "gefallen"; gi.g.visible = false; gi.abwesend = true; }
     if (n === 9) starteGegenangriff(); else starteBocage();
   }
-  spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), -1.45);
+  spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45);
   zielNr = Math.min(n, ZIELE.length - 1); rueckkehr = {x: spieler.x, z: spieler.z}; zeigeZiel();
 }
 function sim(sek, vorher) { for (let i = 0; i < sek * 60; i++) { if (vorher) vorher(i); schritt(1 / 60); } }
@@ -3698,7 +4045,8 @@ if (!TEST && +param.get("abschnitt") > 0) {
 if (TEST) {
   $("start").hidden = true; offenesPanel = null; pausiert = false;
   if (param.has("abschnitt")) springe(+param.get("abschnitt"));
-  if (param.has("x")) { spieler.imBoot = false; spieler.x = +param.get("x"); spieler.z = +param.get("z"); spieler.fuss = param.has("y") ? +param.get("y") : Math.max(hoehe(spieler.x, spieler.z), -1.45); bootZeit = 40; rampeUnten = true; }
+  if (param.has("x")) { spieler.imBoot = false; spieler.x = +param.get("x"); spieler.z = +param.get("z"); spieler.fuss = param.has("y") ? +param.get("y") : Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45); bootZeit = 40; rampeUnten = true; }
+  if (param.has("bootzeit")) bootZeit = FAHRT + +param.get("bootzeit");
   if (param.has("yaw")) spieler.yaw = +param.get("yaw") * Math.PI / 180;
   if (param.has("pitch")) spieler.pitch = +param.get("pitch") * Math.PI / 180;
   if (param.has("springfield")) { hatSpringfield = true; wechsleWaffe("springfield"); schussPause = 0; }
@@ -3782,7 +4130,7 @@ if (TEST) {
   // Auf eine Mine im Streifen hinter dem Kiesdamm treten, stehend oder geduckt; Schaden nach der Detonation
   if (param.has("mine")) { springe(3); unverwundbar = true; const m = MINEN.find(q => q.z > -71 && q.z < -62); spieler.x = m.x; spieler.z = m.z; spieler.fuss = hoehe(m.x, m.z); if (param.get("mine") === "duck") tasten.KeyC = true; sim(0.3); setTimeout(() => document.title = "MINE " + param.get("mine") + " nahe " + MINEN.filter(q => Math.hypot(q.x - m.x, q.z - m.z) < 4).map(q => Math.hypot(q.x - m.x, q.z - m.z).toFixed(1) + (q.scharf ? "s" : "x")).join(",") + " Schaden " + abgefangenerSchaden.toFixed(0) + " minen " + MINEN.length + " scharf " + MINEN.filter(q => q.scharf).length + " pfahlminen " + PFAHLMINEN.length, 1800); }
   // Tellermine auf einem Pfahl anschiessen
-  if (param.has("pfahlmine")) { springe(1); unverwundbar = true; const pm = PFAHLMINEN.slice().sort((a, b) => Math.hypot(a.x - spieler.x, a.z - spieler.z) - Math.hypot(b.x - spieler.x, b.z - spieler.z))[0]; spieler.z = pm.z + 18; spieler.x = pm.x; spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), -1.45); camera.position.set(spieler.x, auge(), spieler.z); const d = new THREE.Vector3(pm.x, pm.y, pm.z).sub(camera.position); spieler.yaw = Math.atan2(-d.x, -d.z); spieler.pitch = Math.asin(d.y / d.length()); zielen = true; camera.rotation.set(spieler.pitch, spieler.yaw, 0, "YXZ"); schussPause = 0; nachladen = 0; schiesse(); setTimeout(() => document.title = "PFAHLMINE scharf " + pm.scharf + " sichtbar " + pm.m.visible + " explosion " + letzteExplosion, 800); }
+  if (param.has("pfahlmine")) { springe(1); unverwundbar = true; const pm = PFAHLMINEN.slice().sort((a, b) => Math.hypot(a.x - spieler.x, a.z - spieler.z) - Math.hypot(b.x - spieler.x, b.z - spieler.z))[0]; spieler.z = pm.z + 18; spieler.x = pm.x; spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45); camera.position.set(spieler.x, auge(), spieler.z); const d = new THREE.Vector3(pm.x, pm.y, pm.z).sub(camera.position); spieler.yaw = Math.atan2(-d.x, -d.z); spieler.pitch = Math.asin(d.y / d.length()); zielen = true; camera.rotation.set(spieler.pitch, spieler.yaw, 0, "YXZ"); schussPause = 0; nachladen = 0; schiesse(); setTimeout(() => document.title = "PFAHLMINE scharf " + pm.scharf + " sichtbar " + pm.m.visible + " explosion " + letzteExplosion, 800); }
   // Verwundet laufen: wie weit in 5 Sekunden mit 30 Leben gegenueber gesund?
   if (param.has("humpeln")) { springe(2); const a = []; for (const leben of [100, 30]) { spieler.x = 8; spieler.z = 20; spieler.leben = leben; spieler.letzterTreffer = 0; spieler.yaw = 0; tasten.KeyW = true; sim(3); a.push(leben + " Leben: " + (20 - spieler.z).toFixed(1) + " m wackel " + wackelYaw.toFixed(3)); } tasten.KeyW = false; setTimeout(() => document.title = "HUMPELN " + a.join(" | "), 50); }
   // Patronengurt aufnehmen
@@ -3839,8 +4187,9 @@ if (TEST) {
   }
   // Klappe auf See: der Vordermann öffnet sie selbst, Blick durch das Fenster
   if (param.has("klappeblick")) {
-    unverwundbar = true; bootZeit = FAHRT * 0.45 - 0.5; sim(2); spieler.yaw = 0; spieler.pitch = 0;
-    setTimeout(() => document.title = "KLAPPEBLICK offen " + !!BOOT.klappeOffen + " auge " + (auge() - spieler.fuss).toFixed(2) + " meldung " + $("meldung").textContent, 50);
+    unverwundbar = true; bootZeit = FAHRT * 0.45 - 0.5; sim(2); spieler.yaw = +(param.get("yaw") || 0); spieler.pitch = +(param.get("pitch") || 0);
+    const gb = GIS.find(g => g.zustand === "boot"); BOOT.g.updateMatrixWorld(true); const inv = BOOT.g.matrixWorld.clone().invert(); const bb = new THREE.Box3().setFromObject(gb.g).applyMatrix4(inv);
+    setTimeout(() => document.title = "KLAPPEBLICK fuesse " + bb.min.y.toFixed(2) + " offen " + !!BOOT.klappeOffen + " auge " + (auge() - spieler.fuss).toFixed(2) + " meldung " + $("meldung").textContent, 50);
   }
   // Fernglas: Komma im Ziffernblock
   if (param.has("fernglastest")) {
@@ -3860,6 +4209,58 @@ if (TEST) {
     springe(2); unverwundbar = true; spieler.yaw = 0; const x0 = spieler.x; tasten.Numpad1 = true; sim(0.6);
     setTimeout(() => document.title = "NEIGEN links versatz " + (camera.position.x - x0).toFixed(2) + " roll " + camera.rotation.z.toFixed(2), 50);
   }
+  // Rauch: wie viele Verteidiger sehen dich am Strand?
+  if (param.has("rauchtest")) {
+    springe(2); unverwundbar = true; spieler.yaw = 0; let sahen = 0;
+    sim(6, (i) => { if (i % 30 === 0) sahen += FEINDE.filter(f => f.lebt && f.sieht).length; });
+    setTimeout(() => document.title = "RAUCH wetter " + umgebung.wetter + " modus " + umgebung.rauch + " staerke " + rauchStaerke().toFixed(2) + " wolken " + RAUCHWOLKEN.length + " gesehen " + sahen + " schaden " + JSON.stringify(schadenNach), 50);
+  }
+  // Bresche: Bazooka-Rakete aufs Haus bei x = 40, danach ist die Wand an der Stelle offen
+  if (param.has("breschetest")) {
+    springe(5); unverwundbar = true; const H = HAEUSER.find(h => h.x === 40), vorher = H.bloecke.filter(b => !b.weg).length;
+    const n = brecheHauswand(H.x + 3, H.boden + 1.2, H.z1 - 0.2, 1.7);
+    const frei1 = frei(H.x + 3, H.boden + 1.2, H.z1 + 2, H.x + 3, H.boden + 1.2, H.z1 - 1.5, 0.1);
+    spieler.x = H.x + 2; spieler.z = H.z1 + 7; spieler.fuss = hoehe(spieler.x, spieler.z); spieler.yaw = 0.15; spieler.pitch = 0.12;
+    setTimeout(() => document.title = "BRESCHE bloecke " + vorher + " weg " + n + " durchsicht " + frei1, 50);
+  }
+  // Eigenbeschuss: Kamerad direkt vor dir, ein Schuss
+  if (param.has("eigentest")) {
+    springe(2); unverwundbar = true; const gi = GIS.find(g => g.zustand !== "gefallen" && g.zustand !== "boot" && !g.abwesend && g.g.visible);
+    spieler.x = gi.g.position.x; spieler.z = gi.g.position.z + 4; spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45); spieler.yaw = 0; spieler.pitch = -0.12;
+    camera.position.set(spieler.x, auge(), spieler.z); camera.rotation.set(spieler.pitch, 0, 0, "YXZ"); gi.ziele = []; gi.zustand = "deckung"; gi.warte = 99;
+    const vorher = gi.zustand; schiesse();
+    const granate = GIS.find(g => g !== gi && g.zustand !== "gefallen" && g.zustand !== "boot" && !g.abwesend && g.g.visible);
+    explosion(granate.g.position.x + 1, granate.g.position.y + 0.3, granate.g.position.z, 1, "granate");
+    setTimeout(() => document.title = "EIGEN schuss " + vorher + " -> " + gi.zustand + " granate -> " + granate.zustand + " meldung " + $("meldung").textContent + " zaehler " + statistik.eigenbeschuss, 50);
+  }
+  // Seekrankheit: 70 s aufrecht in der Dünung
+  if (param.has("seetest")) {
+    unverwundbar = true; bootZeit = 10; tasten.KeyW = true; sim(70); tasten.KeyW = false;
+    setTimeout(() => document.title = "SEE uebel " + (spieler.uebel || 0).toFixed(2) + " gekotzt " + (spieler.kotzt !== undefined) + " seekranke " + GIS.filter(g => g.seekrank).length + " im boot " + GIS.filter(g => g.zustand === "boot").length + " meldung " + $("meldung").textContent, 50);
+  }
+  // Letzter Mann fällt: mit dem Mann der nächsten Welle kommt ein Trupp
+  if (param.has("trupptest")) {
+    springe(+param.get("trupptest") || 9); unverwundbar = true;
+    for (const gi of GIS) if (gi.zustand !== "gefallen" && gi.zustand !== "boot") gi.zustand = "gefallen";
+    const vorher = kameradenFuerWechsel().length, alt = spielerName; $("nochmal").onclick(); sim(3);
+    const neu = kameradenFuerWechsel();
+    setTimeout(() => document.title = "TRUPP vorher " + vorher + " nachher " + neu.length + " " + alt + " -> " + spielerName + " | " + neu.map(g => g.name + "@" + g.x.toFixed(0) + "," + g.z.toFixed(0) + " " + g.zustand).join("; ") + " | " + $("meldung").textContent, 50);
+  }
+  // Fotograf: wo kauert er, wann geht er zurück?
+  if (param.has("fototest")) {
+    springe(1); unverwundbar = true; const F = FOTOGRAF, a = ["da " + !!F + (F ? " bei " + F.x.toFixed(1) + "," + F.z.toFixed(1) : "")];
+    if (F) { spieler.x = F.x - 2; spieler.z = F.z + 3; spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45); sim(2); a.push("meldung " + $("meldung").textContent); bootZeit = FAHRT + 96; sim(20); a.push("zurueck " + F.zurueck + " weg " + F.weg + " z " + F.z.toFixed(0)); }
+    setTimeout(() => document.title = "FOTO " + a.join(" | ") + " | stimmen " + speechSynthesis.getVoices().map(v => v.name + " (" + v.lang + ")").join(", "), 50);
+  }
+  // Strandprofil: Höhe über dem Wasser entlang x = 8
+  if (param.has("profil")) setTimeout(() => document.title = "PROFIL " + [80, 70, 60, 50, 40, 31, 25, 18, 12, 6, 0, -10, -20, -30, -40, -50, -57].map(z => z + ":" + hoehe(8, z).toFixed(2)).join(" "), 50);
+  // Flut: Pegel nach der Landung
+  if (param.has("fluttest")) {
+    springe(1); unverwundbar = true; const a = ["start " + PEGEL.toFixed(2)];
+    bootZeit = FAHRT + 120; sim(0.2); a.push("2 min (9 Uhr) " + PEGEL.toFixed(2) + " wasser " + wasserFlaeche.position.y.toFixed(2));
+    bootZeit = FAHRT + 300; sim(0.2); a.push("5 min (12 Uhr) " + " ertrunken " + VERWUNDETE.filter(v => v.ertrunken).length + "/" + VERWUNDETE.length + " " + PEGEL.toFixed(2));
+    setTimeout(() => document.title = "FLUT " + a.join(" | ") + " | rampenminen " + PFAHLMINEN.length, 50);
+  }
   // Stielgranaten: im Graben auf 15 m an einen Schützen heran
   if (param.has("stieltest")) {
     springe(5); unverwundbar = true; const f = FEINDE.find(q => q.gruppe === "graben" && q.lebt && q.art === "gewehr");
@@ -3870,7 +4271,7 @@ if (TEST) {
   // Wetter und Tageszeit
   if (param.has("wettertest")) setTimeout(() => document.title = "WETTER " + JSON.stringify({zeit: umgebung.zeit, wetter: umgebung.wetter, sicht: umgebung.sicht, nebel: [scene.fog.near, scene.fog.far], sonne: sonne.intensity.toFixed(2), regen: !!(regen && regen.visible), uhr: $("uhr").textContent, titel: $("startTitel").textContent, knopf: $("los").textContent}), 50);
   schritt(0.016);
-  if (param.has("zeige")) setTimeout(() => document.title = "ZEIGE calls " + renderer.info.render.calls + " fov " + camera.fov.toFixed(1) + " fernrohr " + $("fernrohr").style.display + " visier " + $("visier").style.display + " nachladen " + nachladen.toFixed(2) + " muendung " + muendung.visible + " schuesse " + statistik.schuesse + " pause " + schussPause.toFixed(2) + " | " + zustand(), 3000);
+  if (param.has("zeige")) setTimeout(() => document.title = "ZEIGE pegel " + PEGEL.toFixed(2) + " bootzeit " + (bootZeit - FAHRT).toFixed(0) + " calls " + renderer.info.render.calls + " fov " + camera.fov.toFixed(1) + " fernrohr " + $("fernrohr").style.display + " visier " + $("visier").style.display + " nachladen " + nachladen.toFixed(2) + " muendung " + muendung.visible + " schuesse " + statistik.schuesse + " pause " + schussPause.toFixed(2) + " | " + zustand(), 3000);
 }
 requestAnimationFrame(schleife);
 </script>
