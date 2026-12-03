@@ -441,6 +441,14 @@ const LEVELINFO = [
     text: ["Hinter der Küste beginnt der Bocage: kleine Felder, eingefasst von mannshohen Wallhecken, dazwischen tief eingeschnittene Hohlwege. Jede Hecke ist eine Stellung, jeder Hof eine kleine Festung.",
       "Dein Auftrag: Schalte den Panzer IV im Hohlweg mit der Bazooka aus – von der Seite oder von hinten – und nimm den Weiler. In den Häusern sitzen Schützen hinter den Fenstern. Du kannst hinein, die Treppe hinauf und von oben schießen; Scheiben zerspringen unter Beschuss."]}
 ];
+// Abspann: rollt langsam von unten nach oben; Klick oder Esc beendet ihn
+function zeigeAbspann() {
+  const a = $("abspann"), r = a.querySelector(".rolle");
+  a.hidden = false; a.classList.remove("laeuft"); void r.offsetWidth; a.classList.add("laeuft");
+  const ende = () => { a.hidden = true; a.classList.remove("laeuft"); removeEventListener("keydown", taste); };
+  const taste = (e) => { if (e.code === "Escape") ende(); };
+  a.onclick = ende; r.onanimationend = () => setTimeout(() => { if (!a.hidden) ende(); }, 8000); addEventListener("keydown", taste);
+}
 // Startfeld je nach Level füllen, damit jedes Level seinen eigenen Vorspann hat
 function fuelleStart() {
   const n = +param.get("abschnitt") || 0, L = LEVELINFO[levelJetzt()];
@@ -469,6 +477,9 @@ function zeigeHauptbildschirm(bis, min, sek) {
     $("siegNaechstes").textContent = `Als Nächstes: ${N.titel} – ${N.datum}.`;
   } else $("siegNaechstes").textContent = "Damit hast du alle drei Level geschafft.";
   merkeFreigeschaltet(lvl + 1); sperreLevelKnoepfe();
+  // Nach dem letzten Level: Abspann wie im Kino, danach wieder der Hauptbildschirm
+  $("abspannKnopf").hidden = lvl !== 2; $("abspannKnopf").onclick = zeigeAbspann;
+  if (lvl === 2 && !TEST) setTimeout(zeigeAbspann, 2500);
   if (naechstes !== null) speichereStand(naechstes); else loescheStand();
   capaKnopf();
   oeffne("sieg");

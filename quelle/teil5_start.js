@@ -282,6 +282,8 @@ if (TEST) {
     sim(3); a.push("ohne Gegner " + zaehl());
     setTimeout(() => document.title = "LAGE " + a.join(" | "), 50);
   }
+  // Abspann zeigen (für ein Bild), nach param Sekunden
+  if (param.has("abspanntest")) { zeigeAbspann(); const r = $("abspann").querySelector(".rolle"); r.style.animationDelay = "-" + (+param.get("abspanntest") || 20) + "s"; setTimeout(() => document.title = "ABSPANN sichtbar " + !$("abspann").hidden + " zeilen " + r.querySelectorAll("p").length, 300); }
   // Stielgranaten: im Graben auf 15 m an einen Schützen heran
   if (param.has("stieltest")) {
     springe(5); unverwundbar = true; const f = FEINDE.find(q => q.gruppe === "graben" && q.lebt && q.art === "gewehr");

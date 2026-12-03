@@ -14,6 +14,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#111;color:#eee;font:1
 #fadenkreuz::before,#fadenkreuz::after{content:"";position:absolute;background:rgba(255,255,255,.85)}
 #fadenkreuz::before{left:10px;top:0;width:2px;height:22px}
 #fadenkreuz::after{top:10px;left:0;height:2px;width:22px}
+#abspann{position:fixed;inset:0;background:#000;color:#e6dfcc;overflow:hidden;z-index:60;cursor:pointer;font:18px Georgia,serif}
+#abspann .rolle{position:absolute;left:50%;top:100%;width:min(640px,90vw);transform:translateX(-50%);text-align:center;line-height:1.5}
+#abspann.laeuft .rolle{animation:abspannRolle 85s linear forwards}
+@keyframes abspannRolle{from{transform:translate(-50%,0)}to{transform:translate(-50%,calc(-100% - 38vh))}}
+#abspann h3{font:bold 15px 'Special Elite',cursive;letter-spacing:.12em;text-transform:uppercase;color:#c9b98e;margin:70px 0 6px}
+#abspann p{margin:0 0 26px}#abspann b{color:#fff7e0;font-weight:normal;letter-spacing:.03em}
+#abspann .gross{font-size:26px;margin:60px 0}#abspann .klein{font-size:14px;color:#a9a294}
 .zielbild{left:50%;top:50%;width:max(100vw,100vh);height:max(100vw,100vh);transform:translate(-50%,-50%);display:none}
 #treffer{left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;opacity:0;transition:opacity .25s}
 #treffer::before,#treffer::after{content:"";position:absolute;left:12px;top:0;width:2px;height:26px;background:#fff;transform:rotate(45deg)}
@@ -143,7 +150,36 @@ html,body{margin:0;height:100%;overflow:hidden;background:#111;color:#eee;font:1
   <h3>Abschnitt wählen</h3>
   <div class="abschnitte" data-wahl></div></div></div>
 <div class="panel" id="gefallen" hidden><div class="karte"><h2>Gefallen</h2><p id="gefallenText"></p><button id="weiterSoldat" hidden>Als Kamerad weiterkämpfen</button><button id="nochmal">Ein Mann der nächsten Welle übernimmt</button></div></div>
-<div class="panel" id="sieg" hidden><div class="karte"><h2 id="siegTitel">Widerstandsnest genommen</h2><figure class="capabild" id="siegFoto" hidden><img alt=""><figcaption></figcaption></figure><p id="siegText"></p><p id="siegNaechstes" class="klein"></p><button id="weiterLevel" hidden>Weiter</button><button id="neu">Dieses Level noch einmal</button><button id="galerieSieg">Capas Bilder</button>
+<div id="abspann" hidden><div class="rolle">
+  <p class="gross">Omaha Beach 1944</p>
+  <p>Alle Figuren in diesem Spiel sind erfunden.<br>Die Orte, die Einheiten und der Tag sind es nicht.</p>
+  <h3>6. Juni 1944 · Easy Red und Fox Green</h3>
+  <p class="klein">16. Infanterieregiment, 1. US-Infanteriedivision</p>
+  <p><b>Col. George A. Taylor</b><br>Kommandeur des 16. Regiments. Am Strand: „Zwei Arten von Leuten bleiben an diesem Strand – die Toten und die, die sterben werden. Raus hier!“</p>
+  <p><b>2nd Lt. John M. Spalding</b> · Kompanie E<br>führte am Vormittag eine der ersten Gruppen über den Hang von Easy Red. Der Weg trägt heute seinen Namen: „Spalding's Draw“.</p>
+  <p><b>T/Sgt. Philip Streczyk</b> · Kompanie E<br>fand mit Spalding den Weg durch das Minenfeld, über den Tausende nachfolgten.</p>
+  <p><b>Capt. Joseph T. Dawson</b> · Kompanie G<br>brach zur gleichen Zeit über den Hang durch und kämpfte sich nach Colleville-sur-Mer vor.</p>
+  <p><b>1st Lt. Jimmie W. Monteith Jr.</b> † · Kompanie L<br>landete östlich davon auf Fox Green und führte die festgenagelten Männer gegen die Stellungen bei Colleville. Gefallen am 6. Juni, Medal of Honor.</p>
+  <p><b>T/5 John J. Pinder Jr.</b> † · Stabskompanie<br>brachte schwer verwundet ein Funkgerät an Land und ging dreimal zurück in die Brandung. Gefallen am 6. Juni, Medal of Honor.</p>
+  <p><b>Pfc. Huston S. Riley</b><br>vermutlich der Mann auf Robert Capas bekanntestem Bild im Wasser – die Zuordnung ist nicht ganz sicher.</p>
+  <p><b>Robert Capa</b><br>Fotograf für „Life“, landete mit der Kompanie E. Von seinen Filmen blieben elf Bilder.</p>
+  <h3>6. Juni 1944 · Widerstandsnest 62</h3>
+  <p class="klein">716. und 352. Infanterie-Division</p>
+  <p><b>Oberleutnant Bernhard Frerking</b> †<br>Beobachter der Artillerie im WN 62. Gefallen am 6. Juni.</p>
+  <p><b>Gefreiter Heinrich Severloh</b> · 352. Artillerie-Regiment<br>MG-Schütze im WN 62. Verließ die Stellung im Lauf des Tages und geriet in Gefangenschaft. Sprach später mit amerikanischen Veteranen über diesen Tag.</p>
+  <p><b>Franz Gockel</b> · 716. Infanterie-Division<br>18 Jahre alt, im WN 62. Schrieb später seine Erinnerungen an diesen Tag auf.</p>
+  <p><b>Kurt Warnecke</b> · 352. Infanterie-Division<br>zog sich mit Severloh und Gockel nach Colleville zurück.</p>
+  <p class="klein">Rund 40 Mann lagen am Morgen im WN 62. Gegen 8:25 Uhr brach die Kompanie G in die Stellung ein.</p>
+  <h3>6. Juni 1944 · Nachmittag</h3>
+  <p>In Colleville-sur-Mer hielten Dawsons Kompanie G und nachrückende Einheiten der 1. Infanteriedivision gegen deutsche Gegenstöße. Am Abend reichte der Brückenkopf von Easy Red bis in die Dörfer hinter dem Hang.</p>
+  <h3>Juni 1944 · Bocage</h3>
+  <p>In den folgenden Tagen kämpfte sich die 1. Infanteriedivision Hecke um Hecke nach Süden, bis Caumont-l'Éventé. Erst Ende Juli kamen die Amerikaner mit dem Durchbruch bei Saint-Lô aus dem Heckenland heraus.</p>
+  <h3>Omaha Beach, 6. Juni 1944</h3>
+  <p>rund 34 000 Mann an Land<br>rund 2 400 Tote, Verwundete und Vermisste auf amerikanischer Seite<br>die Verluste der Verteidiger sind nicht genau bekannt</p>
+  <p class="klein">Eine Auswahl. Die meisten, die hier kämpften, kennt heute niemand mehr mit Namen.</p>
+  <p class="gross">Für alle, die an diesem Strand waren –<br>auf beiden Seiten.<br>Und für die, die nicht zurückkamen.</p>
+</div></div>
+<div class="panel" id="sieg" hidden><div class="karte"><h2 id="siegTitel">Widerstandsnest genommen</h2><figure class="capabild" id="siegFoto" hidden><img alt=""><figcaption></figcaption></figure><p id="siegText"></p><p id="siegNaechstes" class="klein"></p><button id="weiterLevel" hidden>Weiter</button><button id="abspannKnopf" hidden>Abspann</button><button id="neu">Dieses Level noch einmal</button><button id="galerieSieg">Capas Bilder</button>
   <h3>Level und Abschnitt wählen</h3>
   <div class="abschnitte" data-wahl></div></div></div>
 <div class="panel" id="galerie" hidden><div class="karte"><h2>Robert Capa auf Omaha Beach</h2>
@@ -3860,6 +3896,14 @@ const LEVELINFO = [
     text: ["Hinter der Küste beginnt der Bocage: kleine Felder, eingefasst von mannshohen Wallhecken, dazwischen tief eingeschnittene Hohlwege. Jede Hecke ist eine Stellung, jeder Hof eine kleine Festung.",
       "Dein Auftrag: Schalte den Panzer IV im Hohlweg mit der Bazooka aus – von der Seite oder von hinten – und nimm den Weiler. In den Häusern sitzen Schützen hinter den Fenstern. Du kannst hinein, die Treppe hinauf und von oben schießen; Scheiben zerspringen unter Beschuss."]}
 ];
+// Abspann: rollt langsam von unten nach oben; Klick oder Esc beendet ihn
+function zeigeAbspann() {
+  const a = $("abspann"), r = a.querySelector(".rolle");
+  a.hidden = false; a.classList.remove("laeuft"); void r.offsetWidth; a.classList.add("laeuft");
+  const ende = () => { a.hidden = true; a.classList.remove("laeuft"); removeEventListener("keydown", taste); };
+  const taste = (e) => { if (e.code === "Escape") ende(); };
+  a.onclick = ende; r.onanimationend = () => setTimeout(() => { if (!a.hidden) ende(); }, 8000); addEventListener("keydown", taste);
+}
 // Startfeld je nach Level füllen, damit jedes Level seinen eigenen Vorspann hat
 function fuelleStart() {
   const n = +param.get("abschnitt") || 0, L = LEVELINFO[levelJetzt()];
@@ -3888,6 +3932,9 @@ function zeigeHauptbildschirm(bis, min, sek) {
     $("siegNaechstes").textContent = `Als Nächstes: ${N.titel} – ${N.datum}.`;
   } else $("siegNaechstes").textContent = "Damit hast du alle drei Level geschafft.";
   merkeFreigeschaltet(lvl + 1); sperreLevelKnoepfe();
+  // Nach dem letzten Level: Abspann wie im Kino, danach wieder der Hauptbildschirm
+  $("abspannKnopf").hidden = lvl !== 2; $("abspannKnopf").onclick = zeigeAbspann;
+  if (lvl === 2 && !TEST) setTimeout(zeigeAbspann, 2500);
   if (naechstes !== null) speichereStand(naechstes); else loescheStand();
   capaKnopf();
   oeffne("sieg");
@@ -4344,6 +4391,8 @@ if (TEST) {
     sim(3); a.push("ohne Gegner " + zaehl());
     setTimeout(() => document.title = "LAGE " + a.join(" | "), 50);
   }
+  // Abspann zeigen (für ein Bild), nach param Sekunden
+  if (param.has("abspanntest")) { zeigeAbspann(); const r = $("abspann").querySelector(".rolle"); r.style.animationDelay = "-" + (+param.get("abspanntest") || 20) + "s"; setTimeout(() => document.title = "ABSPANN sichtbar " + !$("abspann").hidden + " zeilen " + r.querySelectorAll("p").length, 300); }
   // Stielgranaten: im Graben auf 15 m an einen Schützen heran
   if (param.has("stieltest")) {
     springe(5); unverwundbar = true; const f = FEINDE.find(q => q.gruppe === "graben" && q.lebt && q.art === "gewehr");
