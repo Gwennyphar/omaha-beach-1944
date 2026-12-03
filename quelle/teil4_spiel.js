@@ -1385,8 +1385,8 @@ function bewegeGIs(dt) {
       if (gi.seekrank && !rampeUnten && !spieler.anBord && !spieler.amNetz) {
         gi.uebel = (gi.uebel === undefined ? 8 + zufall() * 25 : gi.uebel) - dt;
         if (gi.uebel < 3) {
-          const seite = Math.sign(gi.lx); g.rotation.y = seite * Math.PI / 2; g.children[0].rotation.x = 0.95;
-          if (zufall() < dt * 6) { const p = new THREE.Vector3(seite * 1.75, 1.15, gi.lz).applyMatrix4(BOOT.g.matrixWorld); teilchen(p.x, p.y, p.z, 0x9b8c52, 0.12, 0.6, seite * 0.8, -0.5, 0, 1.5, 0.85); }
+          const seite = Math.sign(gi.lx); g.rotation.y = seite * Math.PI / 2; g.position.x = seite * 1.08; bewegeSoldat(g, 0, 0, "bordwand");
+          if (zufall() < dt * 6) { const p = new THREE.Vector3(seite * 1.72, 1.5, gi.lz).applyMatrix4(BOOT.g.matrixWorld); teilchen(p.x, p.y, p.z, 0x9b8c52, 0.12, 0.6, seite * 0.8, -0.5, 0, 1.5, 0.85); }
           if (!BOOT.seekrankGemeldet && gi.name && spieler.imBoot) { BOOT.seekrankGemeldet = true; melde(gi.name.replace(/^\S+ /, "") + " hängt über der Bordwand und übergibt sich.", 3); }
           if (gi.uebel < 0) gi.uebel = 12 + zufall() * 25;
         }

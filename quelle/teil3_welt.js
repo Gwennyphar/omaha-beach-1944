@@ -95,6 +95,16 @@ function bewegeSoldat(g, phase, tempo, haltung) {
     waffe.position.set(0.06, 1.85, 0.16); waffe.rotation.x = -Math.PI / 2;
     return;
   }
+  // Über die Bordwand gebeugt: Drehpunkt in der Hüfte (Höhe 0,92), die Beine bleiben senkrecht
+  if (haltung === "bordwand") {
+    const w = 0.85;
+    koerper.rotation.x = w; koerper.position.set(0, 0.92 * (1 - Math.cos(w)), -0.92 * Math.sin(w));
+    kopf.rotation.x = 0.35;
+    for (const b of beine) { b.huefte.rotation.x = -w; b.knie.rotation.x = 0; }
+    for (const a of arme) { a.schulter.rotation.x = -0.75; a.ellbogen.rotation.x = -0.9; }
+    waffe.position.set(0.06, 1.2, 0.28); waffe.rotation.x = 0.5;
+    return;
+  }
   koerper.position.z = 0; kopf.rotation.x = 0;
   const hocke = haltung === "hocke", sprung = haltung === "sprung", geduckt = haltung === "geduckt";
   beine[0].huefte.rotation.x = hocke ? -1.2 : geduckt ? -0.5 : -s * a * (sprung ? 1.3 : 1) - (sprung ? 0.45 : 0); beine[1].huefte.rotation.x = hocke ? -0.3 : geduckt ? -0.5 : s * a * (sprung ? 1.3 : 1) - (sprung ? 0.45 : 0);

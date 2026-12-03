@@ -182,7 +182,7 @@ if (TEST) {
   }
   // Klappe auf See: der Vordermann öffnet sie selbst, Blick durch das Fenster
   if (param.has("klappeblick")) {
-    unverwundbar = true; bootZeit = FAHRT * 0.45 - 0.5; sim(2); spieler.yaw = +(param.get("yaw") || 0); spieler.pitch = +(param.get("pitch") || 0);
+    unverwundbar = true; bootZeit = FAHRT * 0.45 - 0.5; if (param.has("kotzen")) for (const gi of GIS) if (gi.seekrank || gi.zustand === "boot" && gi.lx !== 0) { gi.seekrank = true; gi.uebel = 1.5; } sim(param.has("kotzen") ? 0.3 : 2); spieler.yaw = +(param.get("yaw") || 0); spieler.pitch = +(param.get("pitch") || 0);
     const gb = GIS.find(g => g.zustand === "boot"); BOOT.g.updateMatrixWorld(true); const inv = BOOT.g.matrixWorld.clone().invert(); const bb = new THREE.Box3().setFromObject(gb.g).applyMatrix4(inv);
     setTimeout(() => document.title = "KLAPPEBLICK fuesse " + bb.min.y.toFixed(2) + " offen " + !!BOOT.klappeOffen + " auge " + (auge() - spieler.fuss).toFixed(2) + " meldung " + $("meldung").textContent, 50);
   }
@@ -208,7 +208,7 @@ if (TEST) {
   if (param.has("rauchtest")) {
     springe(2); unverwundbar = true; spieler.yaw = 0; let sahen = 0;
     sim(6, (i) => { if (i % 30 === 0) sahen += FEINDE.filter(f => f.lebt && f.sieht).length; });
-    setTimeout(() => document.title = "RAUCH wetter " + umgebung.wetter + " modus " + umgebung.rauch + " staerke " + rauchStaerke().toFixed(2) + " wolken " + RAUCHWOLKEN.length + " gesehen " + sahen + " schaden " + JSON.stringify(schadenNach), 50);
+    setTimeout(() => document.title = "RAUCH wetter " + umgebung.wetter + " wind " + umgebung.wind + " modus " + umgebung.rauch + " staerke " + rauchStaerke().toFixed(2) + " wolken " + RAUCHWOLKEN.length + " gesehen " + sahen + " schaden " + JSON.stringify(schadenNach), 50);
   }
   // Bresche: Bazooka-Rakete aufs Haus bei x = 40, danach ist die Wand an der Stelle offen
   if (param.has("breschetest")) {
@@ -284,6 +284,14 @@ if (TEST) {
   }
   // Abspann zeigen (für ein Bild), nach param Sekunden
   if (param.has("abspanntest")) { zeigeAbspann(); const r = $("abspann").querySelector(".rolle"); r.style.animationDelay = "-" + (+param.get("abspanntest") || 20) + "s"; setTimeout(() => document.title = "ABSPANN sichtbar " + !$("abspann").hidden + " zeilen " + r.querySelectorAll("p").length, 300); }
+  // Regenschauer: Schauer sofort beginnen lassen, nach 10 s und nach dem Ende messen
+  if (param.has("schauertest")) {
+    setzeUmgebung("historisch", "schauer"); umgebung.schauer.rest = 0; sim(10);
+    const a = ["an " + umgebung.schauer.an + " s " + umgebung.schauer.s.toFixed(2) + " sicht " + umgebung.sicht.toFixed(2) + " nebel " + scene.fog.near.toFixed(0) + "/" + scene.fog.far.toFixed(0) + " regen " + regen.visible];
+    umgebung.schauer.rest = 0; sim(10);
+    a.push("an " + umgebung.schauer.an + " s " + umgebung.schauer.s.toFixed(2) + " sicht " + umgebung.sicht.toFixed(2) + " nebel " + scene.fog.near.toFixed(0) + "/" + scene.fog.far.toFixed(0) + " regen " + regen.visible);
+    setTimeout(() => document.title = "SCHAUER " + a.join(" | ") + " | wahl " + [...document.querySelector("[data-wetter]").options].map(o => o.text).join(","), 50);
+  }
   // Stielgranaten: im Graben auf 15 m an einen Schützen heran
   if (param.has("stieltest")) {
     springe(5); unverwundbar = true; const f = FEINDE.find(q => q.gruppe === "graben" && q.lebt && q.art === "gewehr");

@@ -25,7 +25,8 @@ Ein Level wird frei, sobald das vorige geschafft ist. Geschaffte Level und ihre 
 - **Flach am Boden:** Am Strand und hinter dem Kiesdamm liegen die Kameraden flach und schießen liegend. Schlägt eine MG-Salve neben ihnen ein, werfen sie sich hin und robben weiter. Die Deutschen im Gegenangriff legen sich unter Beschuss ins Feld.
 - **Hindernisse gelten für alle:** Kameraden und Gegner kommen nicht durch Draht, Igel und Wallhecken, sie suchen Lücken und gesprengte Stellen. Die Erdwälle im Bocage halten auch Panzergranaten und MG-Feuer auf.
 - **Waffen und Ausrüstung:** M1 Garand mit dem „Ping“ des leeren Ladestreifens, Springfield M1903A4 mit Weaver-Zielfernrohr, Bazooka, Handgranaten, Bangalore-Torpedos, Sprengladungen und das Fernglas M3. Die Verteidiger werfen Stielhandgranaten.
-- **Wetter, wie es an diesem Tag vorkam:** „wie es war“ (am Morgen Dunst und Rauch von Grasbränden am Hang, der langsam lichter wird), „bedeckt, gute Sicht“, „Dunst über dem Wasser“, „Rauch der Grasbrände“ oder „Zufall“. Rauch verdeckt in beide Richtungen: Wer im Rauch ist, wird nicht gesehen. Die Tageszeit ist in jedem Level die historische.
+- **Rauch der Grasbrände:** Der Beschuss hat am Hang das Gras in Brand gesetzt. Der Rauch treibt mit dem Wind und wird mit der Zeit lichter. Er verdeckt in beide Richtungen: Wer im Rauch ist, wird nicht gesehen.
+- **Wetter, wie es an diesem Tag vorkam:** „wie es war“ (teils bedeckt, früh dunstig, kräftiger Nordwestwind), „bedeckt, gute Sicht“, „Dunst über dem Wasser“ (schwacher Wind, der Rauch hängt länger am Hang), „Regenschauer“ (zwischendurch ziehen Schauer durch und nehmen allen die Sicht) oder „Zufall“. Der Wind gehört zum Wetter und treibt Rauch und Regen. Die Tageszeit ist in jedem Level die historische.
 - **Spielstand:** Der Browser merkt sich den zuletzt erreichten Abschnitt. Auf dem Startbildschirm geht es mit „Fortsetzen“ weiter.
 
 Alle Namen im Spiel sind erfunden. Die Rollen dagegen hat es an diesem Tag gegeben.

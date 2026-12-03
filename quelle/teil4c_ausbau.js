@@ -12,20 +12,22 @@ const ZEITEN = {
 // Nach „Omaha Beachhead“ (US Army, 1945): Sicht rund 10 Meilen, teils bedeckt, starker Nordwestwind; Dunst und Rauch
 // von Grasbränden verdeckten die Steilküste bis gegen 7:30 Uhr. Die Verteidiger schossen auf eingeschossene Linien –
 // Dunst trifft sie deshalb weniger als die Angreifer; Rauch dagegen verdeckt in beide Richtungen.
+// wind: 1 = kräftiger Nordwest (Stärke 4–5, wie am 6. Juni), kleiner = schwächer; treibt Rauch und Regen.
+// Dunst und Nebel halten sich nur bei schwachem Wind.
 const WETTER = {
-  morgen: {name: "Dunst und Rauch, später lichter", nah: 45, fern: 420, sonne: 0.85, grau: 0.12, regen: false, sicht: 1, rauch: "abklingend"},
-  bedeckt: {name: "bedeckt, gute Sicht", nah: 70, fern: 560, sonne: 1, grau: 0, regen: false, sicht: 1},
-  dunst: {name: "Dunst über dem Wasser", nah: 14, fern: 170, sonne: 0.6, grau: 0.3, regen: false, sicht: 0.85},
-  rauch: {name: "Rauch der Grasbrände am Hang", nah: 50, fern: 450, sonne: 0.8, grau: 0.12, regen: false, sicht: 1, rauch: "stark"},
-  klar: {name: "aufgeklart", nah: 120, fern: 900, sonne: 1.2, grau: -0.12, regen: false, sicht: 1.05},
-  regen: {name: "Regen", nah: 25, fern: 280, sonne: 0.45, grau: 0.35, regen: true, sicht: 0.7},
-  nebel: {name: "Nebel", nah: 4, fern: 95, sonne: 0.3, grau: 0.45, regen: false, sicht: 0.38}
+  morgen: {name: "teils bedeckt, früh dunstig, kräftiger Nordwestwind", nah: 45, fern: 420, sonne: 0.85, grau: 0.12, regen: false, sicht: 1, wind: 1},
+  bedeckt: {name: "bedeckt, gute Sicht", nah: 70, fern: 560, sonne: 1, grau: 0, regen: false, sicht: 1, wind: 1},
+  dunst: {name: "Dunst über dem Wasser", nah: 14, fern: 170, sonne: 0.6, grau: 0.3, regen: false, sicht: 0.85, wind: 0.3},
+  klar: {name: "aufgeklart", nah: 120, fern: 900, sonne: 1.2, grau: -0.12, regen: false, sicht: 1.05, wind: 0.6},
+  schauer: {name: "Regenschauer", nah: 60, fern: 500, sonne: 0.8, grau: 0.14, regen: false, sicht: 0.95, schauer: true, wind: 1.2},
+  regen: {name: "Regen", nah: 25, fern: 280, sonne: 0.45, grau: 0.35, regen: true, sicht: 0.7, wind: 1},
+  nebel: {name: "Nebel", nah: 4, fern: 95, sonne: 0.3, grau: 0.45, regen: false, sicht: 0.38, wind: 0.2}
 };
 // Wie es war: am 6. Juni früh bedeckt und windig mit rauer See, nachmittags weiter bedeckt;
 // Mitte Juni im Bocage schönes Wetter bis zum großen Sturm ab dem 19. Juni
 const HISTORISCH = [{zeit: "frueh", wetter: "morgen", uhr: 7}, {zeit: "nachmittag", wetter: "bedeckt", uhr: 15.5}, {zeit: "abend", wetter: "klar", uhr: 20.5}];
 // Szenarien zur Auswahl: Lagen, die es an diesem Tag wirklich gab – gewählt gelten sie für das ganze Spiel
-const SZENARIEN = ["bedeckt", "dunst", "rauch"];
+const SZENARIEN = ["bedeckt", "dunst", "schauer"];
 const umgebung = {zeitWahl: "historisch", wetterWahl: "historisch", zeit: "frueh", wetter: "bedeckt", sicht: 1, uhr: 6.67, drinnen: false};
 const levelJetzt = () => Math.max(0, LEVEL.indexOf(levelVon(+param.get("abschnitt") || 0)));
 
@@ -38,7 +40,7 @@ function setzeUmgebung(zeitWahl, wetterWahl) {
   const zufallsWetter = () => SZENARIEN[Math.floor(Math.random() * SZENARIEN.length)];
   const zk = zeitWahl === "historisch" ? hist.zeit : zeitWahl, wk = wetterWahl === "historisch" ? hist.wetter : wetterWahl === "zufall" ? zufallsWetter() : wetterWahl;
   const Z = ZEITEN[zk], Wt = WETTER[wk];
-  Object.assign(umgebung, {zeitWahl, wetterWahl, zeit: zk, wetter: wk, sicht: Wt.sicht, uhr: zeitWahl === "historisch" ? hist.uhr : Z.uhr});
+  Object.assign(umgebung, {zeitWahl, wetterWahl, zeit: zk, wetter: wk, sicht: Wt.sicht, wind: Wt.wind, uhr: zeitWahl === "historisch" ? hist.uhr : Z.uhr});
 
   // Himmel und Nebel: bei Regen und Nebel grauer, bei klarem Wetter etwas kräftiger
   const himmel = new THREE.Color(Z.himmel);
@@ -50,8 +52,10 @@ function setzeUmgebung(zeitWahl, wetterWahl) {
   sonne.color.set(Z.sonne); sonne.intensity = Z.staerke * Wt.sonne;
   sonnenRichtung.set(...Z.richtung).normalize();
   umgebung.basis = {himmel: scene.background.clone(), hemi: himmelLicht.intensity, sonne: sonne.intensity};
-  regenAn(Wt.regen);
-  baueRauch(Wt.rauch || "aus");
+  umgebung.schauer = Wt.schauer ? {an: false, s: 0, rest: 20 + Math.random() * 40} : null;
+  regenAn(regnetEs(), regenStaerke());
+  // Grasbrände am Hang: vom Beschuss am Morgen, deshalb immer im ersten Level, gleich welches Wetter
+  baueRauch(levelJetzt() === 0 ? "abklingend" : "aus");
 
   // Auswahlfelder nachziehen
   for (const s of document.querySelectorAll("[data-wetter]")) s.value = wetterWahl;
@@ -67,21 +71,26 @@ function baueRegen() {
   regen.frustumCulled = false; regen.visible = false; scene.add(regen);
   regen.userData.tropfen = Array.from({length: REGEN_ANZAHL}, () => [(Math.random() - 0.5) * 50, Math.random() * 26 - 6, (Math.random() - 0.5) * 50]);
 }
-function regenAn(an) {
+// Regnet es gerade? Beim Szenario „Regenschauer“ nur während eines Schauers, mit an- und abschwellender Stärke
+const regnetEs = () => WETTER[umgebung.wetter].regen || !!(umgebung.schauer && umgebung.schauer.s > 0.02);
+const regenStaerke = () => umgebung.schauer ? umgebung.schauer.s : 1;
+function regenAn(an, staerke = 1) {
   if (!regen) baueRegen();
   regen.userData.an = an;
   regen.visible = an && !umgebung.drinnen;
-  if (regenTon) regenTon.gain.value = an ? (umgebung.drinnen ? 0.03 : 0.07) : 0;
+  regen.material.opacity = 0.42 * staerke;
+  if (regenTon) regenTon.gain.value = an ? (umgebung.drinnen ? 0.03 : 0.07) * staerke : 0;
 }
 function bewegeRegen(dt) {
   if (!regen || !regen.visible) return;
-  const p = regen.geometry.attributes.position.array, c = camera.position;
+  const p = regen.geometry.attributes.position.array, c = camera.position, w = umgebung.wind ?? 1, sx = 0.05 + 0.4 * w;
   regen.userData.tropfen.forEach((d, i) => {
-    d[1] -= 17 * dt; d[0] += 2.5 * dt;
+    d[1] -= 17 * dt; d[0] += (1 + 5 * w) * dt; d[2] -= 2.5 * w * dt;
     if (d[1] < -6) { d[1] += 26; d[0] = (Math.random() - 0.5) * 50; d[2] = (Math.random() - 0.5) * 50; }
     if (d[0] > 25) d[0] -= 50;
+    if (d[2] < -25) d[2] += 50;
     const x = c.x + d[0], y = c.y + d[1], z = c.z + d[2], j = i * 6;
-    p[j] = x; p[j + 1] = y; p[j + 2] = z; p[j + 3] = x - 0.12; p[j + 4] = y + 0.75; p[j + 5] = z;
+    p[j] = x; p[j + 1] = y; p[j + 2] = z; p[j + 3] = x - sx; p[j + 4] = y + 0.75; p[j + 5] = z + sx * 0.5;
   });
   regen.geometry.attributes.position.needsUpdate = true;
 }
@@ -94,13 +103,13 @@ function starteRegenTon() {
   q.buffer = puffer; q.loop = true; f.type = "bandpass"; f.frequency.value = 2600; f.Q.value = 0.4; v.gain.value = 0;
   q.connect(f); f.connect(v); v.connect(a.destination); q.start();
   regenTon = v;
-  regenAn(WETTER[umgebung.wetter].regen);
+  regenAn(regnetEs(), regenStaerke());
 }
 
 // ===================== Rauch der Grasbrände =====================
 
 // Schwaden ziehen mit dem Nordwestwind landeinwärts und nach Osten. Wer im Rauch steht oder dahinter, wird nicht gesehen.
-// „wie es war“: am Morgen dicht, mit der Zeit lichter; „Rauch am Hang“: bleibt dicht.
+// Am Morgen dicht, mit der Zeit lichter; kräftiger Wind reißt ihn schneller auf, bei schwachem hängt er länger.
 const RAUCHWOLKEN = [], RAUCH_GEBIET = [{x0: -110, x1: 120, z0: -118, z1: -70}, {x0: -110, x1: 120, z0: -205, z1: -158}, {x0: -40, x1: 45, z0: -420, z1: -240}];
 let rauchTex = null;
 function baueRauch(modus) {
@@ -124,13 +133,13 @@ function rauchStaerke() {
   if (umgebung.rauch === "stark") return 1;
   if (umgebung.rauch !== "abklingend") return 0;
   const seit = rampeUnten ? Math.max(0, bootZeit - FAHRT) : 0;
-  return Math.max(0.25, 1 - seit / 600);
+  return Math.max(0.25, 1 - seit / (600 / (0.4 + 0.6 * (umgebung.wind ?? 1))));
 }
 function bewegeRauch(dt) {
   if (!RAUCHWOLKEN.length) return;
   const st = rauchStaerke(), G = RAUCH_GEBIET[levelJetzt()];
   for (const w of RAUCHWOLKEN) {
-    w.x += 0.7 * dt; w.z -= 0.35 * dt;
+    const wind = umgebung.wind ?? 1; w.x += 0.7 * wind * dt; w.z -= 0.35 * wind * dt;
     if (w.x > G.x1) w.x = G.x0;
     if (w.z < G.z0) w.z = G.z1;
     w.s.position.set(w.x, hoehe(w.x, w.z) + w.hub + w.r * 0.3, w.z);
@@ -196,7 +205,24 @@ function bewegeFotograf(dt) {
 function bewegeUmgebung(dt) {
   const x = spieler.x, z = spieler.z, y = auge();
   const drinnen = HAEUSER.some(H => x > H.x0 && x < H.x1 && z > H.z0 && z < H.z1 && y < H.oben + 0.5) || BUNKER_LISTE.some(B => B.innen && !B.gesprengt && x > B.innen.x0 - 1.5 && x < B.innen.x1 + 1.5 && z > B.innen.z0 - 2 && z < B.innen.z1 + 2 && y < B.innen.y1 + 1);
-  if (drinnen !== umgebung.drinnen) { umgebung.drinnen = drinnen; regenAn(WETTER[umgebung.wetter].regen); }
+  if (drinnen !== umgebung.drinnen) { umgebung.drinnen = drinnen; regenAn(regnetEs(), regenStaerke()); }
+
+  // Regenschauer: 35–80 s Schauer, dann 60–150 s trocken; in 8 s schwillt er an und ab,
+  // dabei rückt der Nebel heran und alle sehen schlechter (wie bei Dauerregen)
+  const S = umgebung.schauer;
+  if (S) {
+    S.rest -= dt;
+    if (S.rest <= 0) { S.an = !S.an; S.rest = S.an ? 35 + Math.random() * 45 : 60 + Math.random() * 90; }
+    const vorher = S.s;
+    S.s = Math.max(0, Math.min(1, S.s + (S.an ? dt : -dt) / 8));
+
+    if (S.s !== vorher) {
+      const W0 = WETTER.schauer, R = WETTER.regen;
+      scene.fog.near = W0.nah + (R.nah - W0.nah) * S.s; scene.fog.far = W0.fern + (R.fern - W0.fern) * S.s;
+      umgebung.sicht = W0.sicht + (R.sicht - W0.sicht) * S.s;
+      regenAn(regnetEs(), S.s);
+    }
+  }
   bewegeRegen(dt);
   bewegeRauch(dt);
 
