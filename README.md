@@ -16,11 +16,16 @@ Ein Level wird frei, sobald das vorige geschafft ist. Geschaffte Level und ihre 
 
 - **Nahtloser Ablauf ohne Abkürzung:** Einstieg über die Netze, die Fahrt mit Uhr und Durchsagen des Bootsführers, „Noch eine Minute!“, „Dreißig Sekunden!“, Treffer auf die Nachbarboote, dann die Rampe. Nichts davon lässt sich überspringen.
 - **Im Boot dicht gedrängt:** 14 Mann in drei Reihen, du im zweiten Glied. Man bleibt an seinem Platz, schaut mit ↑ oder W über die Bordwand, und der Vordermann öffnet auf Zuruf die Stahlklappe im Rampenfenster. Unter Beschuss macht er sie selbst wieder zu. Nach dem Fallen der Rampe kann man seitlich über die Bordwand springen.
+- **Jeder hat seine Aufgabe:** Im Boot sitzen ein Offizier mit Karabiner und Kartentasche, Bangalore-Träger mit den Rohren über der Schulter, Drahtschneider, ein BAR-Schütze mit Helfer, ein Bazooka-Trupp, ein Flammenwerfer, ein Sprengtrupp, ein Funker mit dem SCR-300 und ein Sanitäter. Die Gewehre stecken gegen das Salzwasser in Plastikhüllen, am Strand werden sie abgerissen. Offiziere tragen einen senkrechten, Unteroffiziere einen waagrechten weißen Streifen hinten am Helm. Bangalore und Sprengladungen von Gefallenen lassen sich aufnehmen. Überlebt der Flammenwerfer und ist der Draht offen, arbeitet er sich zu den Stellungen vor und brennt Scharten und MG-Nester aus; sprengen musst du die Bunker trotzdem.
+- **Jede Fahrt ist anders:** Wie schlimm es dein Boot trifft, wird jedes Mal neu ausgewürfelt, von fast ohne Verluste bis zum Volltreffer im Boot. Wer an der Rampe fällt, ist nicht festgelegt. Fällst du im Boot, übernimmt ein Kamerad neben dir. Lebt in deinem Boot keiner mehr, geht es im Boot nebenan weiter.
+- **Sanitäter:** Verwundet rufst du mit H „Medic!“. Der Sanitäter läuft zu dir, auch durchs Feuer, und kann dabei fallen. Ist keiner in der Nähe, legst du selbst das Verbandspäckchen an.
 - **Seekrankheit:** Kameraden übergeben sich über die Bordwand. Wer im Seegang lange aufrecht steht, dem wird übel.
-- **Flut:** Gelandet wird bei Niedrigwasser. Wie bei der Fahrt ist eine Spielminute eine Stunde: Das Wasser steigt nach der Gezeitenkurve, bis es zu Hochwasser am Fuß des Kiesdamms steht. Hindernisse laufen voll, Verwundete am Strand ertrinken.
-- **Gefallene bleiben gefallen:** Kameraden fallen durch Kugeln und Granaten, die man sieht. Stirbt man, übernimmt ein Kamerad in der Nähe. Ist keiner mehr da, kommt ein Mann der nächsten Welle mit vier weiteren. Wer gefallen ist, taucht auch in späteren Leveln nicht wieder auf, andere Kompanien rücken nach. Erfahrene Soldaten aus Nordafrika und Sizilien werden seltener getroffen.
+- **Flut:** Gelandet wird bei Niedrigwasser. Wie bei der Fahrt ist eine Spielminute eine Stunde: Das Wasser steigt nach der Gezeitenkurve, bis es zu Hochwasser am Fuß des Kiesdamms steht. Hindernisse laufen voll, Verwundete am Strand ertrinken. Am Nachmittag läuft die Ebbe.
+- **Verwundete vor der Flut retten:** Kurz nach der Landung wird ein Mann aus deinem Boot im flachen Wasser getroffen. Freiwillig kannst du ihn oder andere Verwundete mit E packen und an den Kiesdamm ziehen, langsam und ohne schießen zu können. Wer liegen bleibt, ertrinkt, wenn das Wasser kommt.
+- **Gefallene bleiben gefallen:** Kameraden fallen durch Kugeln und Granaten, die man sieht. Stirbt man, übernimmt ein Kamerad in der Nähe. Ist keiner mehr da, kommt ein Mann der nächsten Welle: am Strand mit einem eigenen Boot, das gerade anlandet, später mit vier weiteren am letzten erreichten Abschnitt. Wer gefallen ist, taucht auch in späteren Leveln nicht wieder auf, andere Kompanien rücken nach. Erfahrene Soldaten aus Nordafrika und Sizilien werden seltener getroffen.
+- **Feuer brennt:** Wer in die Flammen läuft, verbrennt. Kameraden und Gegner weichen Bränden aus.
 - **Eigenbeschuss:** Wer vor die eigene Waffe läuft oder neben der eigenen Granate liegt, wird getroffen.
-- **Realismus-Modus:** Ein Treffer verwundet schwer, ein zweiter tötet. Es gibt keine Selbstheilung, man blutet, bis man sich verbindet. Verwundungen werden drastisch gezeigt.
+- **Ernst gemeint:** Ein Treffer verwundet schwer, ein zweiter tötet. Es gibt keine Selbstheilung, man blutet, bis ein Sanitäter kommt oder man sich verbindet. Verwundungen werden drastisch gezeigt. Zum Kennenlernen gibt es einen leichten Modus, in dem man mehrere Treffer aushält und sich erholt.
 - **Begehbare Stellungen:** Bunker, Unterstände und Häuser mit Treppen und Obergeschoss. Fensterscheiben zerspringen unter Beschuss, Bazooka und Sprengladung schlagen Breschen in die Hauswände. Verlassene MG 42 lassen sich übernehmen, mit Dauerfeuer und überhitzendem Lauf.
 - **Flach am Boden:** Am Strand und hinter dem Kiesdamm liegen die Kameraden flach und schießen liegend. Schlägt eine MG-Salve neben ihnen ein, werfen sie sich hin und robben weiter. Die Deutschen im Gegenangriff legen sich unter Beschuss ins Feld.
 - **Hindernisse gelten für alle:** Kameraden und Gegner kommen nicht durch Draht, Igel und Wallhecken, sie suchen Lücken und gesprengte Stellen. Die Erdwälle im Bocage halten auch Panzergranaten und MG-Feuer auf.
@@ -45,7 +50,7 @@ Alle Namen im Spiel sind erfunden. Die Rollen dagegen hat es an diesem Tag gegeb
 | G | Handgranate werfen |
 | E | aufheben und benutzen: Munition, Bangalore, Sprengladung, MG 42, Klappe im Boot |
 | B | Fernglas |
-| H | Verbandspäckchen anlegen |
+| H | Sanitäter rufen, sonst Verbandspäckchen anlegen |
 | T | ein Kamerad übernimmt |
 | Esc | Pause |
 
@@ -57,7 +62,7 @@ Alle Namen im Spiel sind erfunden. Die Rollen dagegen hat es an diesem Tag gegeb
 | Ende | R (nachladen) |
 | Bild↓ | G (Granate) |
 | Pos1 | Q (Waffe wechseln) |
-| Bild↑ | H (verbinden) |
+| Bild↑ | H (Sanitäter / verbinden) |
 | Rück | T (Kamerad übernimmt) |
 | 0 im Ziffernblock | ducken |
 | , im Ziffernblock | B (Fernglas) |

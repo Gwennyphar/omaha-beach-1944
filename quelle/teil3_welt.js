@@ -13,7 +13,7 @@ function figurMat(art) {
   m.holz = new THREE.MeshLambertMaterial({color: 0x5a3a22}); m.schuh = new THREE.MeshLambertMaterial({color: art === "gi" ? 0x3b2a1c : 0x1a1714}); m.metall = new THREE.MeshLambertMaterial({color: 0x1c1c1c});
   return FIGUR_MAT[art] = m;
 }
-const weste_mat = new THREE.MeshLambertMaterial({color: 0x8c8a70});
+const weste_mat = new THREE.MeshLambertMaterial({color: 0x8c8a70}), stiel_mat = new THREE.MeshLambertMaterial({color: 0x6b4a2b});
 function soldat(art, waffe = "gewehr") {
   const m = figurMat(art), g = new THREE.Group(), koerper = new THREE.Group(); g.add(koerper);
   const kapsel = (r, l, mat) => { const k = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 3, 8), mat); k.castShadow = true; return k; };
@@ -46,7 +46,8 @@ function soldat(art, waffe = "gewehr") {
     // Sturmgepäck: Tornister mit Deckenrolle obendrauf und Klappspaten, Schwimmweste um den Bauch, Gasmaskentasche vor der Brust
     const pack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.2), m.gepaeck); pack.position.set(0, 1.24, -0.24); koerper.add(pack);
     const rolle = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 8), m.gepaeck); rolle.rotation.z = Math.PI / 2; rolle.position.set(0, 1.5, -0.24); koerper.add(rolle);
-    const spaten = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.03), m.metall); spaten.position.set(0, 0.98, -0.35); koerper.add(spaten);
+    const huelle = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.22, 0.05), m.gepaeck); huelle.position.set(0.02, 1.1, -0.37); koerper.add(huelle);
+    const stiel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 6), stiel_mat); stiel.position.set(0.02, 1.38, -0.37); koerper.add(stiel);
     const weste = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.04, 6, 14), weste_mat); weste.rotation.x = Math.PI / 2; weste.position.y = 1.04; koerper.add(weste);
     const maske = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.08), m.gepaeck); maske.position.set(0.04, 1.2, 0.2); koerper.add(maske);
   } else {
@@ -56,7 +57,7 @@ function soldat(art, waffe = "gewehr") {
     const beutel = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.08), m.gepaeck); beutel.position.set(-0.2, 0.9, -0.05); koerper.add(beutel);
     // Gasmaskenbüchse (geriffelter Zylinder) und Spaten am Koppel hinten
     const buechse = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.26, 10), m.helm); buechse.rotation.x = 0.3; buechse.position.set(0.12, 1.05, -0.2); koerper.add(buechse);
-    const dspaten = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.22, 0.03), m.metall); dspaten.position.set(-0.14, 0.88, -0.17); koerper.add(dspaten);
+    const dspaten = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.22, 0.03), m.metall); dspaten.position.set(-0.15, 0.86, -0.22); koerper.add(dspaten);
   }
 
   // Waffe vor der Brust: Gewehr oder MG mit Zweibein
@@ -74,6 +75,94 @@ function soldat(art, waffe = "gewehr") {
   return g;
 }
 // Haltung: Gehen/Rennen mit Gewehr vor der Brust, Zielen, Hocken, Fallen
+// ===================== Ausrüstung je Aufgabe im Bootstrupp =====================
+// Eine Sturmabteilung der 1. Infanteriedivision (rund 30 Mann je Boot) war nach Aufgaben eingeteilt: Offizier, Gewehrschützen,
+// Drahtschneider, BAR-Trupp, Bazooka-Trupp, Flammenwerfer, Sprengtrupp; dazu Funker und Sanitäter. Die Gewehre steckten
+// gegen das Salzwasser oft in Plastikhüllen. Offiziere trugen einen senkrechten, Unteroffiziere einen waagrechten weißen Streifen hinten am Helm.
+const AUSR = {
+  oliv: new THREE.MeshLambertMaterial({color: 0x51562f}), segel: new THREE.MeshLambertMaterial({color: 0x7a7656}),
+  tank: new THREE.MeshLambertMaterial({color: 0x3f4430}), weiss: new THREE.MeshLambertMaterial({color: 0xe8e4d8, side: THREE.DoubleSide}),
+  rot: new THREE.MeshLambertMaterial({color: 0xa01c16, side: THREE.DoubleSide}), metall: new THREE.MeshLambertMaterial({color: 0x2c2d2e}),
+  plastik: new THREE.MeshLambertMaterial({color: 0xdfe3d6, transparent: true, opacity: 0.38, depthWrite: false})
+};
+function ruesteAus(g, rolle) {
+  const u = g.userData, k = u.koerper, w = u.waffe;
+  const box = (bx, by, bz, mat, x, y, z, eltern = k) => { const b = new THREE.Mesh(new THREE.BoxGeometry(bx, by, bz), mat); b.position.set(x, y, z); eltern.add(b); return b; };
+  const rohr = (r, l, mat, x, y, z, eltern = k) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 8), mat); c.position.set(x, y, z); eltern.add(c); return c; };
+  const ohneGewehr = () => { for (const c of w.children) c.visible = false; };
+  u.rolle = rolle;
+
+  // Gewehr in der Plastikhülle
+  u.huelle = box(0.09, 0.12, 1.25, AUSR.plastik, 0, 0.01, 0.12, w);
+
+  if (rolle === "bangalore") {
+    // Zwei Rohre des Bangalore-Torpedos über der rechten Schulter, nach vorn oben
+    const b = new THREE.Group(); b.position.set(0.2, 1.5, 0); b.rotation.x = 1.0; k.add(b);
+    rohr(0.035, 1.6, AUSR.oliv, 0, 0.2, 0, b); rohr(0.035, 1.6, AUSR.oliv, 0.07, 0.1, 0, b);
+    u.mitnahme = b;
+  }
+  if (rolle === "drahtschere") {
+    // Drahtschere M1938 in der Segeltuchtasche am Koppel
+    box(0.07, 0.26, 0.05, AUSR.segel, 0.23, 0.9, 0.06); box(0.03, 0.1, 0.03, AUSR.metall, 0.23, 1.06, 0.06);
+  }
+  if (rolle === "bar") {
+    // Browning Automatic Rifle: Kastenmagazin und Zweibein, Magazintaschen am Koppel
+    box(0.05, 0.12, 0.08, AUSR.metall, 0, -0.09, 0.12, w);
+    for (const s of [-1, 1]) { const bein = rohr(0.008, 0.32, AUSR.metall, s * 0.04, -0.12, 0.5, w); bein.rotation.z = s * 0.25; }
+    for (const x of [-0.13, 0, 0.13]) box(0.09, 0.11, 0.05, AUSR.segel, x, 0.95, 0.21);
+  }
+  if (rolle === "barhelfer") {
+    // Trägt die Ersatzmagazine für das BAR: Taschen rund um das Koppel
+    for (const x of [-0.13, 0, 0.13]) box(0.09, 0.11, 0.05, AUSR.segel, x, 0.95, 0.21);
+    for (const s of [-1, 1]) box(0.05, 0.11, 0.09, AUSR.segel, s * 0.23, 0.95, 0.04);
+  }
+  if (rolle === "bazooka") {
+    // Raketenwerfer M1A1 schräg über dem Rücken
+    const t = rohr(0.045, 1.4, AUSR.oliv, 0, 1.2, -0.44); t.rotation.z = 0.75;
+  }
+  if (rolle === "raketen") {
+    // Ladeschütze: Raketentasche auf dem Rücken, oben schauen die Raketen heraus
+    box(0.26, 0.3, 0.12, AUSR.segel, 0, 1.15, -0.42);
+    for (const x of [-0.06, 0.06]) rohr(0.03, 0.18, AUSR.oliv, x, 1.36, -0.42);
+  }
+  if (rolle === "flammenwerfer") {
+    // Flammenwerfer M2: zwei Brennstofftanks und die Druckflasche auf dem Rücken, das Strahlrohr statt des Gewehrs
+    for (const x of [-0.09, 0.09]) rohr(0.075, 0.52, AUSR.tank, x, 1.18, -0.48);
+    rohr(0.04, 0.34, AUSR.tank, 0, 1.12, -0.58);
+    ohneGewehr(); box(0.05, 0.07, 0.72, AUSR.metall, 0, 0, 0.12, w); u.ohneGewehr = true;
+  }
+  if (rolle === "spreng") {
+    // Sprengtrupp: zwei Sprengladungstaschen an den Hüften
+    const b = new THREE.Group(); k.add(b);
+    for (const s of [-1, 1]) box(0.1, 0.2, 0.22, AUSR.segel, s * 0.25, 1.0, 0.0, b);
+    u.mitnahme = b;
+  }
+  if (rolle === "funker") {
+    // Funkgerät SCR-300 auf dem Rücken, die lange Antenne nach oben
+    box(0.28, 0.42, 0.16, AUSR.tank, 0, 1.28, -0.47);
+    rohr(0.006, 1.1, AUSR.metall, 0.1, 1.95, -0.5);
+  }
+  if (rolle === "offizier") {
+    // Karabiner M1 statt Garand, Kartentasche an der Seite
+    w.scale.z = 0.72;
+    box(0.03, 0.2, 0.24, AUSR.segel, -0.24, 0.95, 0.04);
+  }
+  if (rolle === "sanitaeter") {
+    // Unbewaffnet: weiße Armbinden, rotes Kreuz vorn und hinten am Helm
+    ohneGewehr(); u.ohneGewehr = true;
+    for (const a of u.arme) { const binde = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.08, 10), AUSR.weiss); binde.position.y = -0.12; a.schulter.add(binde); }
+    for (const seite of [1, -1]) {
+      const scheibe = new THREE.Mesh(new THREE.CircleGeometry(0.07, 12), AUSR.weiss); scheibe.position.set(0, 0.07, seite * 0.148); scheibe.rotation.set(-0.3 * seite, seite > 0 ? 0 : Math.PI, 0); u.kopf.add(scheibe);
+      for (const [bx, by] of [[0.09, 0.025], [0.025, 0.09]]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(bx, by), AUSR.rot); q.position.set(0, 0.071, seite * 0.152); q.rotation.copy(scheibe.rotation); u.kopf.add(q); }
+    }
+  }
+}
+// Weißer Streifen hinten am Helm: senkrecht für Offiziere, waagrecht für Unteroffiziere
+function helmStreifen(g, offizier) {
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(offizier ? 0.035 : 0.12, offizier ? 0.11 : 0.035), AUSR.weiss);
+  s.position.set(0, 0.08, -0.142); s.rotation.set(0.45, Math.PI, 0); g.userData.kopf.add(s);
+}
+
 function bewegeSoldat(g, phase, tempo, haltung) {
   const {beine, arme, koerper, waffe, fall} = g.userData;
   if (fall > 0) {
@@ -296,28 +385,22 @@ function baueKasematte(B, s) {
   B.schussZeit = 8 + zufall() * 6;
 }
 
-// Nach der Sprengung: Beton geschwärzt, Tür und Sturz weggerissen, Dach geborsten, Rohr hängt, Brand im Innern
+// Ladung im Eingang: Die Besatzung ist tot, der Beton hält. Innen geschwärzt, das Geschütz aus der Lafette gerissen, Brand im Innern.
+// So stehen die beiden Kasematten von WN 62 bis heute – mit Einschlägen, aber nicht gesprengt.
 function zerstoereBunker(B) {
   if (B.gesprengt) return;
   B.gesprengt = true;
   for (const k of B.waende) if (k.mesh) k.mesh.material = betonVerbrannt;
-  B.sturz.aktiv = false; B.sturz.mesh.visible = false;
-
-  // Dach in zwei Platten gebrochen und abgesackt; der Kollisionskasten bleibt flacher erhalten
-  B.dach.mesh.visible = false;
-  for (const e of B.erde) { e.rotation.z = 0.12; e.position.y -= 0.6; e.material = betonVerbrannt; }
-  for (const seite of [-1, 1]) {
-    const platte = new THREE.Mesh(new THREE.BoxGeometry(12.6, 1.0, 5.1), betonVerbrannt);
-    platte.position.set(B.x, B.h + 2.9, B.z + seite * 2.6); platte.rotation.x = seite * 0.12; platte.rotation.z = seite * 0.05; platte.castShadow = true; scene.add(platte);
-  }
   B.rohr.rotation.x = 0.35; B.rohr.position.y -= 0.35; B.schild.rotation.z = 0.5;
   if (B.licht) { B.licht.intensity = 0; B.lampe.visible = false; }
 
-  // Betonbrocken rund um den Bunker
-  for (let i = 0; i < 22; i++) {
-    const a = zufall() * 6.3, r = 6 + zufall() * 9, x = B.x + Math.cos(a) * r, z = B.z + Math.sin(a) * r, g = 0.3 + zufall() * 0.8;
-    const brocken = new THREE.Mesh(new THREE.BoxGeometry(g, g * 0.6, g * 0.8), zufall() < 0.5 ? betonVerbrannt : M.beton);
-    brocken.position.set(x, hoehe(x, z) + g * 0.25, z); brocken.rotation.set(zufall() * 3, zufall() * 3, zufall() * 3); brocken.castShadow = true; scene.add(brocken);
+  // Abgeplatzter Beton: Brocken vor dem Eingang und unter der Scharte, wie man sie an den echten Kasematten noch sieht
+  for (const [ox, oz, aussen] of [[B.tuer.x, B.tuer.z, -B.s], [B.scharte.x, B.scharte.z, B.s]]) {
+    for (let i = 0; i < 8; i++) {
+      const x = ox + aussen * (0.6 + zufall() * 2.6), z = oz + (zufall() - 0.5) * 3.2, g = 0.15 + zufall() * 0.35;
+      const brocken = new THREE.Mesh(new THREE.BoxGeometry(g, g * 0.6, g * 0.8), zufall() < 0.6 ? betonVerbrannt : M.beton);
+      brocken.position.set(x, hoehe(x, z) + g * 0.25, z); brocken.rotation.set(zufall() * 3, zufall() * 3, zufall() * 3); brocken.castShadow = true; scene.add(brocken);
+    }
   }
   feuer(B.x, B.h + 0.2, B.z, 1.0, 240);
   RAUCHQUELLEN.push({x: B.scharte.x, y: B.scharte.y, z: B.scharte.z, staerke: 1.4}, {x: B.tuer.x, y: B.h + 1.5, z: B.tuer.z, staerke: 1});

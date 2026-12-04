@@ -101,7 +101,7 @@ if (TEST) {
   // Sprengladung an die Bunkertür
   if (param.has("ladung")) { springe(8); unverwundbar = true; spieler.x = BUNKER.tuer.x - 0.8; spieler.z = BUNKER.tuer.z; spieler.fuss = hoehe(spieler.x, spieler.z); const a = ["Hinweis " + (aktionHier() || {}).text]; aktion(); sim(2.5); spieler.x -= 20; sim(8); a.push("gesprengt " + bunkerGesprengt + " crew " + lebende("bunker") + " sieg " + sieg); setTimeout(() => document.title = "LADUNG " + a.join(" | "), 50); }
   // Sprengladung an die Kasematte im Osten
-  if (param.has("ladung2")) { springe(7); unverwundbar = true; spieler.x = BUNKER2.tuer.x + 0.8; spieler.z = BUNKER2.tuer.z; spieler.fuss = hoehe(spieler.x, spieler.z); const a = ["Hinweis " + (aktionHier() || {}).text]; aktion(); sim(2.5); spieler.x += 20; sim(8); if (param.has("ansehen")) { spieler.x = BUNKER2.x - 16; spieler.z = BUNKER2.z + 9; spieler.fuss = hoehe(spieler.x, spieler.z); spieler.yaw = Math.atan2(-(BUNKER2.x - spieler.x), -(BUNKER2.z - spieler.z)); spieler.pitch = -0.1; sim(0.1); } a.push("gesprengt " + BUNKER2.gesprengt + " crew " + lebende("bunker2") + " ziel " + zielNr + " ladung " + vorrat.ladung + " feuer " + FEUER.length); setTimeout(() => document.title = "LADUNG2 " + a.join(" | "), 50); }
+  if (param.has("ladung2")) { springe(7); unverwundbar = true; spieler.x = BUNKER2.tuer.x + 0.8; spieler.z = BUNKER2.tuer.z; spieler.fuss = hoehe(spieler.x, spieler.z); const a = ["Hinweis " + (aktionHier() || {}).text]; aktion(); sim(2.5); spieler.x += 20; sim(8); if (param.has("tuerblick")) { spieler.x = BUNKER2.tuer.x - BUNKER2.s * 6; spieler.z = BUNKER2.tuer.z + 3; spieler.fuss = hoehe(spieler.x, spieler.z); spieler.yaw = Math.atan2(-(BUNKER2.tuer.x - spieler.x), -(BUNKER2.tuer.z - spieler.z)); spieler.pitch = -0.25; sim(0.1); } else if (param.has("ansehen")) { spieler.x = BUNKER2.x - 16; spieler.z = BUNKER2.z + 9; spieler.fuss = hoehe(spieler.x, spieler.z); spieler.yaw = Math.atan2(-(BUNKER2.x - spieler.x), -(BUNKER2.z - spieler.z)); spieler.pitch = -0.1; sim(0.1); } a.push("gesprengt " + BUNKER2.gesprengt + " crew " + lebende("bunker2") + " ziel " + zielNr + " ladung " + vorrat.ladung + " feuer " + FEUER.length); setTimeout(() => document.title = "LADUNG2 " + a.join(" | "), 50); }
   // Reaktionen: Schuss knapp vorbei, Granate in den Graben, Annaeherung an die Kasematte
   if (param.has("reaktion")) {
     springe(5); unverwundbar = true; const a = [];
@@ -230,8 +230,10 @@ if (TEST) {
   }
   // Seekrankheit: 70 s aufrecht in der Dünung
   if (param.has("seetest")) {
-    unverwundbar = true; bootZeit = 10; tasten.KeyW = true; sim(70); tasten.KeyW = false;
-    setTimeout(() => document.title = "SEE uebel " + (spieler.uebel || 0).toFixed(2) + " gekotzt " + (spieler.kotzt !== undefined) + " seekranke " + GIS.filter(g => g.seekrank).length + " im boot " + GIS.filter(g => g.zustand === "boot").length + " meldung " + $("meldung").textContent, 50);
+    unverwundbar = true; bootZeit = 10; const zeiten = []; let war = false;
+    sim(param.has("geduckt") ? 150 : 70, (i) => { tasten.KeyW = !param.has("geduckt"); if (spieler.uebelGemeldet && !war) { war = true; zeiten.push("meldung " + (i / 60).toFixed(0) + "s"); } if (spieler.kotzt > 2.45) zeiten.push("kotzt " + (i / 60).toFixed(0) + "s"); }); tasten.KeyW = false;
+    document.title = zeiten.join(" ");
+    setTimeout(() => document.title = "SEE " + zeiten.join(" ") + " uebel " + (spieler.uebel || 0).toFixed(2) + " gekotzt " + (spieler.kotzt !== undefined) + " seekranke " + GIS.filter(g => g.seekrank).length + " im boot " + GIS.filter(g => g.zustand === "boot").length + " meldung " + $("meldung").textContent, 50);
   }
   // Letzter Mann fällt: mit dem Mann der nächsten Welle kommt ein Trupp
   if (param.has("trupptest")) {
@@ -291,6 +293,83 @@ if (TEST) {
     umgebung.schauer.rest = 0; sim(10);
     a.push("an " + umgebung.schauer.an + " s " + umgebung.schauer.s.toFixed(2) + " sicht " + umgebung.sicht.toFixed(2) + " nebel " + scene.fog.near.toFixed(0) + "/" + scene.fog.far.toFixed(0) + " regen " + regen.visible);
     setTimeout(() => document.title = "SCHAUER " + a.join(" | ") + " | wahl " + [...document.querySelector("[data-wetter]").options].map(o => o.text).join(","), 50);
+  }
+  // Rettung: Kamerad wird im Wasser getroffen, packen und an den Kiesdamm ziehen
+  if (param.has("rettungstest")) {
+    springe(2); unverwundbar = true; const a = [];
+    for (let i = 0; i < 40 * 60 && !RETTUNG.getroffen; i++) schritt(1 / 60);
+    const v = VERWUNDETE.find(w => w.name);
+    a.push("getroffen " + RETTUNG.getroffen + (v ? " " + v.name + " bei " + v.x.toFixed(0) + "," + v.z.toFixed(0) : "") + " meldung " + $("meldung").textContent);
+    if (v) {
+      spieler.x = v.x; spieler.z = v.z - 0.8; spieler.fuss = Math.max(hoehe(spieler.x, spieler.z), PEGEL - 1.45);
+      a.push("angebot " + (aktionHier() || {}).text); aktion(); a.push("schleppt " + !!spieler.schleppt);
+      spieler.yaw = 0; const z0 = spieler.z; sim(4, () => tasten.KeyW = true); a.push("bei " + spieler.x.toFixed(1) + "," + spieler.z.toFixed(1) + " igel " + Math.min(...IGEL.map(i => Math.hypot(i.x - spieler.x, i.z - spieler.z))).toFixed(1) + " kaesten " + kaestenBei(spieler.x, spieler.z).length); a.push("tempo " + ((z0 - spieler.z) / 4).toFixed(2) + " abstand " + Math.hypot(v.x - spieler.x, v.z - spieler.z).toFixed(2));
+      if (param.has("bild")) { tasten.KeyW = false; spieler.yaw = Math.PI; spieler.pitch = -0.5; } else { sim(70, () => tasten.KeyW = true); tasten.KeyW = false; }
+      a.push("gerettet " + !!v.gerettet + " zahl " + RETTUNG.gerettet + " ertrunken " + !!v.ertrunken + " z " + v.z.toFixed(0) + " meldung " + $("meldung").textContent);
+    }
+    setTimeout(() => document.title = "RETTUNG " + a.join(" | "), 50);
+  }
+  // Ausrüstung: Rollen im Boot, frische Munition nach Übernahme
+  if (param.has("ausruestest")) {
+    const a = ["rollen " + GIS.filter(g => g.i < 14).map(g => g.g.userData.rolle || "-").join(","), "offizier " + (GIS.find(g => g.g.userData.rolle === "offizier") || {}).name];
+    springe(2); unverwundbar = true; vorrat.schuss = 0; vorrat.reserve = 0; vorrat.granaten = 0; sim(2);
+    wechsleSoldat(true); a.push("nach uebernahme " + vorrat.schuss + "/" + vorrat.reserve + " gr " + vorrat.granaten);
+    sim(20); a.push("huellen " + GIS.filter(g => g.g.userData.huelle && g.g.userData.huelle.visible).length + " aufnahmen " + AUFNAHMEN.filter(x => x.art === "bangalore" || x.art === "ladung").length);
+    setTimeout(() => document.title = "AUSR " + a.join(" | "), 50);
+  }
+  if (param.has("ebbetest")) { sim(1); const p0 = PEGEL; statistik.start = laufzeit; sim(120); setTimeout(() => document.title = "EBBE lvl " + levelJetzt() + " start " + p0.toFixed(2) + " nach 2 min " + PEGEL.toFixed(2), 50); }
+  // Feuer: Spieler steht im Brand, ein Kamerad läuft hinein, ein Gegner steht darin
+  if (param.has("feuertest")) {
+    springe(3); unverwundbar = true; const a = [];
+    feuer(spieler.x, hoehe(spieler.x, spieler.z) + 0.1, spieler.z, 0.8, 30); sim(3); a.push("schaden " + JSON.stringify(schadenNach));
+    const gi = GIS.find(g => g.zustand === "deckung" && g.g.visible); feuer(gi.x, hoehe(gi.x, gi.z) + 0.1, gi.z, 0.8, 30); sim(0.5); a.push("kamerad " + gi.zustand);
+    const e = FEINDE.find(f => f.lebt); feuer(e.g.position.x, e.g.position.y + 0.1, e.g.position.z, 0.8, 30); sim(0.5); a.push("gegner lebt " + e.lebt);
+    a.push("huelle " + spielerHuelle.visible);
+    setTimeout(() => document.title = "FEUER " + a.join(" | "), 50);
+  }
+  // Boot: Lage, wer an der Rampe fällt, Volltreffer (bootlage=schwer), Übernahme im Boot
+  if (param.has("boottest")) {
+    unverwundbar = !param.has("verwundbar"); bootZeit = FAHRT - 30; const a = ["lage " + BOOT.lage + " faellt " + JSON.stringify(Object.keys(BOOT.faellt)) + " volltreffer " + BOOT.volltrefferVor.toFixed(1)];
+    sim(30); a.push("vor rampe im boot " + GIS.filter(g => g.zustand === "boot").length + " tot im boot " + GIS.filter(g => g.i < 14 && g.zustand === "gefallen").length + " schaden " + JSON.stringify(schadenNach) + " meldung " + $("meldung").textContent);
+    if (param.has("wechsel")) { const vorher = spielerName; const ok = wechsleSoldat(true); a.push("wechsel " + ok + " " + vorher + " -> " + spielerName + " imBoot " + spieler.imBoot + " platz " + spieler.bx.toFixed(2) + "," + spieler.bz.toFixed(2)); }
+    sim(12); a.push("nach rampe gefallen " + GIS.filter(g => g.i < 14 && g.zustand === "gefallen").length);
+    setTimeout(() => document.title = "BOOT " + a.join(" | "), 50);
+  }
+  // Sanitäter: verwundet, H ruft ihn, er kommt und verarztet
+  if (param.has("santest")) {
+    springe(3); unverwundbar = true; const a = []; spieler.leben = 50; if (REAL) { spieler.verwundet = true; spieler.verbunden = false; }
+    const san = GIS.find(g => g.g.userData.rolle === "sanitaeter");
+    if (san) { san.zustand = "deckung"; san.fest = true; if (san.g.parent !== scene) { san.g.parent.remove(san.g); scene.add(san.g); } san.g.visible = true; san.x = spieler.x + 14; san.z = spieler.z + 6; san.g.position.set(san.x, hoehe(san.x, san.z), san.z); }
+    a.push("ruf " + rufeSanitaeter()); let t = 0; for (; t < 40 * 60 && sanEinsatz; t++) schritt(1 / 60);
+    a.push("nach " + (t / 60).toFixed(1) + " s leben " + spieler.leben.toFixed(0) + " verbunden " + !!spieler.verbunden + " morphium " + !!spieler.morphium + " einsatz " + !!sanEinsatz + " meldung " + $("meldung").textContent);
+    setTimeout(() => document.title = "SAN " + a.join(" | "), 50);
+  }
+  // Nachbarboot: alle im Boot tot, Übernahme im Boot nebenan; danach Rampe
+  if (param.has("nachbartest")) {
+    unverwundbar = true; bootZeit = FAHRT - 20; sim(1); const a = ["x vorher " + BOOT.x];
+    for (const gi of GIS) if (gi.zustand === "boot") { gi.zustand = "gefallen"; gi.g.userData.fall = 0.01; }
+    a.push("kameraden " + kameradenFuerWechsel().length + " nachbar " + nachbarbootFrei());
+    const ok = wechsleSoldat(true); a.push("wechsel " + ok + " x nachher " + BOOT.x + " im boot " + GIS.filter(g => g.zustand === "boot").length + " name " + spielerName + " imBoot " + spieler.imBoot);
+    sim(30); a.push("nach rampe draussen " + GIS.filter(g => g.i >= 400 && g.zustand !== "boot").length + " meldung " + $("meldung").textContent);
+    setTimeout(() => document.title = "NACHBAR " + a.join(" | "), 50);
+  }
+  // Nächste Welle: keiner mehr da am Strand, neues Boot fährt an
+  if (param.has("wellentest")) {
+    try {
+    springe(2); unverwundbar = true; sim(2); const p0 = PEGEL;
+    for (const gi of GIS) if (gi.zustand !== "gefallen") { gi.zustand = "gefallen"; gi.g.visible = false; }
+    $("nochmal").onclick(); const a = ["imBoot " + spieler.imBoot + " rampe " + rampeUnten + " im boot " + GIS.filter(g => g.zustand === "boot").length + " name " + spielerName];
+    sim(40); a.push("nach 40 s rampe " + rampeUnten + " imBoot " + spieler.imBoot + " z " + spieler.z.toFixed(0) + " draussen " + GIS.filter(g => g.i >= 400 && g.zustand === "lauf" || g.i >= 400 && g.zustand === "deckung").length + " pegel " + p0.toFixed(2) + " -> " + PEGEL.toFixed(2) + " gelandete nachbarn " + BOOTE.filter(b => b.aus).map(b => b.z.toFixed(0)).join(","));
+    setTimeout(() => document.title = "WELLE " + a.join(" | "), 50);
+    } catch (err) { setTimeout(() => document.title = "WELLE FEHLER " + err.message + " " + (err.stack || "").split(String.fromCharCode(10)).slice(0, 3).join(" / "), 50); }
+  }
+  // Flammenwerfer: 15 m vor der Scharte der Kasematte im Osten
+  if (param.has("flammtest")) {
+    springe(4); unverwundbar = true; const B = BUNKER2, gi = GIS.find(g => g.g.userData.rolle === "flammenwerfer");
+    if (gi.g.parent !== scene) { gi.g.parent.remove(gi.g); scene.add(gi.g); }
+    gi.zustand = "deckung"; gi.fest = true; gi.flammAuftrag = true; gi.faellt = -1; gi.x = B.scharte.x + B.s * 12; gi.z = B.scharte.z + 8; gi.g.visible = true; gi.g.position.set(gi.x, hoehe(gi.x, gi.z), gi.z);
+    const vorher = FEINDE.filter(f => f.gruppe === "bunker2" && f.lebt).length; sim(2);
+    setTimeout(() => document.title = "FLAMME besatzung " + vorher + " -> " + FEINDE.filter(f => f.gruppe === "bunker2" && f.lebt).length + " brennstoff " + gi.brennstoff + " gesprengt " + B.gesprengt + " meldung " + $("meldung").textContent, 50);
   }
   // Stielgranaten: im Graben auf 15 m an einen Schützen heran
   if (param.has("stieltest")) {

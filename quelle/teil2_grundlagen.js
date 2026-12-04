@@ -107,6 +107,9 @@ function hRoh(x, z) {
 const GRABEN_Z = -149, GRAEBEN = [];
 // Wasserstand über dem Stand bei der Landung (Flut); die Wasserfläche wird mit angehoben
 let PEGEL = 0, wasserFlaeche = null;
+// Wasser steht nur, wo der Strand selbst (ohne Trichter) unter dem Wasserspiegel liegt; ein Trichter im trockenen Sand bleibt trocken
+const wasserPegel = {value: 0};
+const pegelBei = (x, z) => hRoh(x, z) > PEGEL + 0.05 ? -99 : PEGEL;
 // Durchgänge in langen Hindernissen (Lücken in den Wallhecken); quer = Richtung, in der man hindurchgeht
 const DURCHGAENGE = [];
 function grabenTiefe(x, z) {
@@ -220,10 +223,11 @@ function baueWasser() {
   const geo = new THREE.PlaneGeometry(900, 700, 180, 140); geo.rotateX(-Math.PI / 2); geo.translate(0, 0, 290);
   const mat = new THREE.MeshPhongMaterial({color: 0x3c5258, specular: 0x6a7a80, shininess: 40, transparent: true, opacity: 0.86});
   mat.onBeforeCompile = (s) => {
-    s.uniforms.zeit = wasserZeit; s.uniforms.boote = wasserBoote;
+    s.uniforms.zeit = wasserZeit; s.uniforms.boote = wasserBoote; s.uniforms.pegel = wasserPegel;
     s.vertexShader = "uniform float zeit;\nvarying vec3 vWelt;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat see = (1.0 + 3.6 * clamp((position.z - 70.0) / 260.0, 0.0, 1.0)) * clamp((position.z + 20.0) / 60.0, 0.3, 1.0);\nfloat w = (sin(position.z * 0.22 + zeit * 1.6) * 0.18 + sin(position.x * 0.13 + position.z * 0.07 + zeit * 1.1) * 0.12) * see + sin(position.x * 0.5 - zeit * 2.3) * 0.04;\ntransformed.y += w;\nvWelt = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     // Im Rumpf (3,2 x 10,6 m) kein Wasser
-    s.fragmentShader = "uniform vec2 boote[6];\nvarying vec3 vWelt;\n" + s.fragmentShader.replace("void main() {", "void main() {\nfor (int i = 0; i < 6; i++) { if (abs(vWelt.x - boote[i].x) < 1.55 && abs(vWelt.z - boote[i].y) < 5.25) discard; }");
+    // Auf trockenem Strand (gleiche Formel wie hRoh) kein Wasser, auch nicht in Trichtern
+    s.fragmentShader = "uniform vec2 boote[6];\nuniform float pegel;\nvarying vec3 vWelt;\n" + s.fragmentShader.replace("void main() {", "void main() {\nfor (int i = 0; i < 6; i++) { if (abs(vWelt.x - boote[i].x) < 1.55 && abs(vWelt.z - boote[i].y) < 5.25) discard; }\nif (vWelt.z < 40.0) { float hb = vWelt.z > -54.0 ? (40.0 - vWelt.z) * 0.0095 : 0.9 + sin(clamp((-54.0 - vWelt.z) / 10.0, 0.0, 1.0) * 3.14159) * 1.1 + clamp((-54.0 - vWelt.z) / 10.0, 0.0, 1.0) * 0.4; hb += sin(vWelt.x * 0.11 + vWelt.z * 0.05) * 0.12 + sin(vWelt.x * 0.033 - vWelt.z * 0.07) * 0.08; if (hb > pegel + 0.05) discard; }");
   };
   const m = new THREE.Mesh(geo, mat); m.position.y = 0.05; scene.add(m); wasserFlaeche = m;
 }
@@ -276,7 +280,7 @@ function strahl(o, r, weit = 450) {
   for (let t = 0.3; t < weit; t += t < 30 ? 0.25 : 0.6) {
     const x = o.x + r.x * t, y = o.y + r.y * t, z = o.z + r.z * t;
     if (y < hoehe(x, z)) return {t, x, y, z, art: z > 38 && y < 0.3 ? "wasser" : "erde"};
-    if (y < PEGEL + 0.05 && hoehe(x, z) < PEGEL) return {t, x, y: PEGEL + 0.05, z, art: "wasser"};
+    if (y < PEGEL + 0.05 && hoehe(x, z) < pegelBei(x, z)) return {t, x, y: PEGEL + 0.05, z, art: "wasser"};
     for (const k of kaestenBei(x, z)) if (k.aktiv && !k.durchsichtig && x > k.x0 && x < k.x1 && z > k.z0 && z < k.z1 && y > k.y0 && y < k.y1) return {t, x, y, z, art: k.art || "beton"};
     vorher = t;
   }

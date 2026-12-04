@@ -106,6 +106,54 @@ function starteRegenTon() {
   regenAn(regnetEs(), regenStaerke());
 }
 
+// ===================== Feuer ist gefährlich =====================
+
+// Halbmesser eines Brandes: so weit reichen die Flammenzungen
+const brandRadius = (f) => 0.5 + 1.2 * f.staerke;
+let imFeuerZeit = 0, feuerGemeldet = false;
+function bewegeFeuerGefahr(dt) {
+  if (!FEUER.length) { imFeuerZeit = 0; return; }
+
+  // Du: wer im Feuer steht, verbrennt – im Realismus-Modus schon nach Sekunden
+  const drin = !spieler.imBoot && FEUER.some(f => Math.hypot(f.x - spieler.x, f.z - spieler.z) < brandRadius(f) && Math.abs(spieler.fuss - f.y) < 1.6);
+  if (drin) {
+    if (!feuerGemeldet) { feuerGemeldet = true; melde("Feuer! Raus da!", 1.5); }
+    imFeuerZeit += dt;
+    if (imFeuerZeit > 0.7) { imFeuerZeit = 0; schaden(REAL ? 50 : 14, "Du bist ins Feuer geraten."); }
+  } else { imFeuerZeit = Math.max(0, imFeuerZeit - dt); feuerGemeldet = false; }
+
+  // Kameraden und Gegner: wer mitten in den Flammen steckt, verbrennt; wer am Rand ist, weicht aus
+  for (const f of FEUER) {
+    const r = brandRadius(f);
+
+    for (const gi of GIS) {
+      if (gi.zustand === "gefallen" || gi.zustand === "boot" || !gi.g.visible) continue;
+      const dx = gi.x - f.x, dz = gi.z - f.z, d = Math.hypot(dx, dz) || 0.01;
+      if (d > r + 0.8 || Math.abs(gi.g.position.y - f.y) > 1.6) continue;
+      if (d < r * 0.6) { toeteGI(gi, "feuer"); continue; }
+      gi.x = f.x + dx / d * (r + 0.8); gi.z = f.z + dz / d * (r + 0.8);
+    }
+
+    for (const e of FEINDE) {
+      if (!e.lebt) continue;
+      const p = e.g.position, dx = p.x - f.x, dz = p.z - f.z, d = Math.hypot(dx, dz) || 0.01;
+      if (d > r + 0.8 || Math.abs(p.y - f.y) > 1.6) continue;
+      if (d < r * 0.6) { toete(e, "feuer"); continue; }
+      p.x = f.x + dx / d * (r + 0.8); p.z = f.z + dz / d * (r + 0.8);
+    }
+  }
+}
+// Plastikhülle am eigenen Gewehr: nur auf der Fahrt im ersten Level, am Strand reißt du sie ab
+let huelleGemeldet = false;
+function pruefeHuelle() {
+  if (!spielerHuelle || !spielerHuelle.visible) return;
+  if (levelJetzt() !== 0) { spielerHuelle.visible = false; return; }
+  if (!spieler.imBoot && !spieler.anBord && !spieler.amNetz && spieler.z < 30) {
+    spielerHuelle.visible = false;
+    if (!huelleGemeldet) { huelleGemeldet = true; melde("Du reißt die Plastikhülle vom Gewehr.", 2); }
+  }
+}
+
 // ===================== Rauch der Grasbrände =====================
 
 // Schwaden ziehen mit dem Nordwestwind landeinwärts und nach Osten. Wer im Rauch steht oder dahinter, wird nicht gesehen.
@@ -201,10 +249,11 @@ function bewegeFotograf(dt) {
   if (!F.gemeldet && d < 7 && rampeUnten) { F.gemeldet = true; melde("Hinter dem Igel kauert ein Mann ohne Gewehr. Er fotografiert.", 3.5); }
 }
 
+let ersteLandung = null;
 // Jedes Bild: drinnen oder draußen, Regen bewegen, Uhrzeit
 function bewegeUmgebung(dt) {
   const x = spieler.x, z = spieler.z, y = auge();
-  const drinnen = HAEUSER.some(H => x > H.x0 && x < H.x1 && z > H.z0 && z < H.z1 && y < H.oben + 0.5) || BUNKER_LISTE.some(B => B.innen && !B.gesprengt && x > B.innen.x0 - 1.5 && x < B.innen.x1 + 1.5 && z > B.innen.z0 - 2 && z < B.innen.z1 + 2 && y < B.innen.y1 + 1);
+  const drinnen = HAEUSER.some(H => x > H.x0 && x < H.x1 && z > H.z0 && z < H.z1 && y < H.oben + 0.5) || BUNKER_LISTE.some(B => B.innen && x > B.innen.x0 - 1.5 && x < B.innen.x1 + 1.5 && z > B.innen.z0 - 2 && z < B.innen.z1 + 2 && y < B.innen.y1 + 1);
   if (drinnen !== umgebung.drinnen) { umgebung.drinnen = drinnen; regenAn(regnetEs(), regenStaerke()); }
 
   // Regenschauer: 35–80 s Schauer, dann 60–150 s trocken; in 8 s schwillt er an und ab,
@@ -225,13 +274,21 @@ function bewegeUmgebung(dt) {
   }
   bewegeRegen(dt);
   bewegeRauch(dt);
+  bewegeFeuerGefahr(dt);
+  pruefeHuelle();
 
   // Flut: gelandet wurde auf steigendem Wasser (Niedrigwasser gegen 5:30, Hochwasser gegen 11:30, Tidenhub rund 5,5 m).
   // Wie bei der Fahrt ist eine Spielminute eine Stunde: ab 7 Uhr steigt das Wasser nach der Gezeitenkurve, am schnellsten
   // um halb neun, und steht nach viereinhalb Minuten (11:30) am Fuß des Kiesdamms.
   const tide = (uhr) => (1 - Math.cos(Math.PI * Math.min(1, (uhr - 5.5) / 6))) / 2;
-  const flut = levelJetzt() === 0 ? (rampeUnten ? 0.8 * (tide(7 + Math.max(0, bootZeit - FAHRT) / 60) - tide(7)) / (1 - tide(7)) : 0) : levelJetzt() === 1 ? 0.6 : 0;
+  // Am Nachmittag (Level 2, ab 15:30) läuft die Ebbe: Hochwasser 11:30, Niedrigwasser gegen 17:45. Im Bocage (Level 3) kein Meer in Sicht.
+  const ebbe = (uhr) => (1 + Math.cos(Math.PI * Math.min(1, (uhr - 11.5) / 6.25))) / 2, ueberLandung = (h) => 0.8 * (h - tide(7)) / (1 - tide(7));
+  if (rampeUnten && ersteLandung === null) ersteLandung = laufzeit - Math.max(0, bootZeit - FAHRT);
+  const seitLandung = ersteLandung === null ? 0 : Math.max(bootZeit - FAHRT, laufzeit - ersteLandung, 0);
+  const flut = levelJetzt() === 0 ? (ersteLandung !== null ? ueberLandung(tide(7 + seitLandung / 60)) : 0)
+    : levelJetzt() === 1 ? ueberLandung(ebbe(15.5 + (statistik.start ? Math.max(0, laufzeit - statistik.start) / 60 : 0))) : 0;
   if (Math.abs(flut - PEGEL) > 0.002) { PEGEL = flut; if (wasserFlaeche) wasserFlaeche.position.y = 0.05 + PEGEL; }
+  wasserPegel.value = PEGEL;
   bewegeFotograf(dt);
 
   // Gefallene Kameraden vermerken: im nächsten Level stehen sie nicht wieder auf
@@ -493,7 +550,7 @@ function zeigeHauptbildschirm(bis, min, sek) {
     `Der Panzer IV brennt im Hohlweg, der Weiler ist genommen. So ging es Hecke um Hecke weiter: Erst Ende Juli, mit dem Durchbruch bei Saint-Lô (Operation Cobra), kamen die Amerikaner aus dem Bocage heraus. Zeit: ${min} min ${sek} s · Treffer: ${statistik.treffer}.`
   ];
   $("siegTitel").textContent = ["Widerstandsnest genommen", "Stellung gehalten", "Der Weiler ist genommen"][lvl];
-  $("siegText").textContent = texte[lvl];
+  $("siegText").textContent = texte[lvl] + (lvl === 0 && RETTUNG.gerettet ? ` Vor der Flut an den Kiesdamm gezogen: ${RETTUNG.gerettet} ${RETTUNG.gerettet === 1 ? "Verwundeter" : "Verwundete"}.` : "");
   zeigeFoto("siegFoto", L.siegFoto); capaGesehen.add(L.siegFoto); try { localStorage.setItem(CAPA_SPEICHER, JSON.stringify([...capaGesehen])); } catch (e) {}
   $("weiterLevel").hidden = naechstes === null;
   if (naechstes !== null) {
@@ -613,7 +670,7 @@ const NACHT = {himmel: new THREE.Color(0x36404c), hemi: 0.7, sonne: 0.14};
 let rampeZeit = null;
 function morgengrauen() {
   if (levelJetzt() !== 0 || umgebung.zeitWahl !== "historisch" || !umgebung.basis) return null;
-  if (rampeUnten) { if (rampeZeit === null) { rampeZeit = laufzeit; mischeLicht(1); } return 7 + (laufzeit - rampeZeit) / 3600; }
+  if (rampeUnten || rampeZeit !== null) { if (rampeZeit === null) { rampeZeit = laufzeit; mischeLicht(1); } return 7 + (laufzeit - rampeZeit) / 3600; }
   const a = spieler.anBord || spieler.amNetz ? 0 : Math.min(1, bootZeit / FAHRT);
   mischeLicht(Math.pow(a, 0.8));
   return 3.75 + a * 3.25;
@@ -639,6 +696,236 @@ function sperreLevelKnoepfe() {
   });
 }
 
+// Gefallene am Strand: Bangalore-Rohre und Sprengladungen kann man von ihnen aufnehmen
+function legeAusruestungAb(gi) {
+  const u = gi.g.userData, p = gi.g.position;
+  if (!u.mitnahme || levelJetzt() !== 0) return;
+  if (u.rolle === "bangalore") AUFNAHMEN.push({art: "bangalore", x: p.x, z: p.z, m: u.mitnahme});
+  if (u.rolle === "spreng") AUFNAHMEN.push({art: "ladung", x: p.x, z: p.z, m: u.mitnahme});
+}
+
+// ===================== Verwundete vor der Flut retten (freiwillig) =====================
+
+// Am 6. Juni zogen viele Männer Verwundete aus dem steigenden Wasser an den Kiesdamm. Kein Auftrag hängt daran:
+// Wer es tut, geht langsam und kann nicht schießen. Ein Mann aus dem eigenen Boot wird kurz nach der Landung im Wasser getroffen.
+const RETTUNG = {getroffen: false, gerettet: 0};
+const kannGeschlepptWerden = (v) => !v.ertrunken && !v.gerettet && v.art !== "sanitaeter" && v.art !== "sitzt" && v.z > -52;
+function verwundeterInDerNaehe() {
+  let best = null, bd = 1.7;
+  for (const v of VERWUNDETE) {
+    if (!kannGeschlepptWerden(v)) continue;
+    const d = Math.hypot(v.x - spieler.x, v.z - spieler.z);
+    if (d < bd) { bd = d; best = v; }
+  }
+  return best;
+}
+function packeVerwundeten(v) {
+  spieler.schleppt = v; spieler.liegt = false; spieler.duckFest = false;
+  v.art = "geschleppt";
+  melde((v.name || "Der Verwundete") + " – an den Schulterriemen gepackt. Zieh ihn an den Kiesdamm! (E: loslassen)", 3.5);
+}
+function lasseVerwundetenLos() {
+  const v = spieler.schleppt; spieler.schleppt = null;
+  if (v && !v.gerettet) v.art = "liegt";
+}
+function bewegeRettung(dt) {
+
+  // Ein Mann aus deinem Boot wird im flachen Wasser getroffen und kommt allein nicht weiter
+  if (levelJetzt() === 0 && rampeUnten && !RETTUNG.getroffen && bootZeit > FAHRT + 25 && bootZeit < FAHRT + 120) {
+    const gi = GIS.find(g => g.i < 100 && g.name && g.zustand === "lauf" && g.z > 4 && g.z < 34 && g !== OBERST && Math.hypot(g.x - spieler.x, g.z - spieler.z) < 30);
+    if (gi) {
+      RETTUNG.getroffen = true;
+      gi.zustand = "gefallen"; gi.g.visible = false; gi.abwesend = true;
+      const v = verwundeter("winkt", gi.x, gi.z, zufall() * 6.28); v.name = gi.name; v.rufZeit = 3;
+      ruf(["I'm hit! Help me!"], Math.hypot(gi.x - spieler.x, gi.z - spieler.z));
+      melde(gi.name + " ist getroffen und liegt im flachen Wasser. Die Flut kommt – mit E kannst du ihn an den Kiesdamm ziehen.", 5);
+    }
+  }
+
+  // Der Verwundete schleift hinter dir her, den Kopf zu dir
+  const v = spieler.schleppt;
+  if (v) {
+    if (v.ertrunken || STERBEN) lasseVerwundetenLos();
+    else {
+      const dx = v.x - spieler.x, dz = v.z - spieler.z, d = Math.hypot(dx, dz) || 1;
+      if (d > 1.1) { v.x = spieler.x + dx / d * 1.1; v.z = spieler.z + dz / d * 1.1; }
+      lege(v.g, v.x, v.z, Math.atan2(dx, dz), true);
+
+      // Am Fuß des Kiesdamms in Deckung: gerettet, ein Sanitäter übernimmt
+      if (v.z < -53) {
+        v.gerettet = true; RETTUNG.gerettet++; spieler.schleppt = null; v.art = "liegt";
+        melde((v.name || "Der Verwundete") + " liegt am Kiesdamm in Deckung – ein Sanitäter kümmert sich um ihn.", 4);
+      }
+    }
+  }
+
+  // Ertrunkene Kameraden mit Namen gelten als gefallen
+  for (const w of VERWUNDETE) if (w.name && w.ertrunken && !w.vermerkt) {
+    w.vermerkt = true; vermerkeGefallen(w.name);
+    if (Math.hypot(w.x - spieler.x, w.z - spieler.z) < 40) melde(w.name + " ist in der Flut ertrunken.", 4);
+  }
+}
+
+// ===================== Nachbarboot und nächste Welle =====================
+
+// Neue Besatzung im eigenen Boot: Plätze wie beim Start, dein Platz im zweiten Glied bleibt frei
+function besetzeBoot(n) {
+  const plaetze = [];
+  for (let reihe = 0; reihe < 5; reihe++) for (const lx of [-0.95, 0, 0.95]) if (!(reihe === 1 && lx === 0)) plaetze.push([lx, -4.0 + reihe * 1.15]);
+  for (let k = 0; k < Math.min(n, plaetze.length); k++) {
+    const [lx, lz] = plaetze[k], g = soldat("gi"); BOOT.g.add(g);
+    g.position.set(lx, 0.15, lz); g.rotation.y = Math.PI;
+    const gi = {g, i: 400 + GIS.length, sitz: k, zustand: "boot", lx, lz, x: 0, z: 0, ziele: [], warte: 0, phase: zufall() * 6, faellt: Math.random() < 0.15 ? 0.6 + Math.random() * 3 : -1, schuss: 2 + zufall() * 4, seekrank: false};
+    Object.assign(gi, KAMERAD_NAME(gi));
+    const rolle = BOOTSROLLEN[k] || null;
+    ruesteAus(g, rolle); gi.ohneGewehr = !!g.userData.ohneGewehr;
+    if (rolle === "offizier") { gi.name = gi.name.replace(/^\S+/, "2nd Lt."); helmStreifen(g, true); }
+    else if (/^(Sgt|S\/Sgt|T\/Sgt)\./.test(gi.name || "")) helmStreifen(g, false);
+    GIS.push(gi);
+  }
+}
+// Tote und Leichen aus dem eigenen Boot nehmen (sie bleiben im Wrack zurück)
+function raeumeBoot() {
+  for (const gi of GIS) if (gi.g.parent === BOOT.g) { BOOT.g.remove(gi.g); gi.abwesend = true; if (gi.zustand !== "gefallen") gi.zustand = "gefallen"; }
+  for (const k of BOOT.leichen || []) BOOT.g.remove(k);
+  BOOT.leichen = [];
+}
+// Im eigenen Boot lebt keiner mehr: Du bist ein Mann im Boot nebenan. Dein altes Boot sinkt an seiner Stelle.
+function wechsleInsNachbarboot(tot) {
+  const b = BOOTE.filter(q => !q.tot && !q.aus).sort((p, q) => Math.abs(p.x - BOOT.x) - Math.abs(q.x - BOOT.x))[0];
+  if (!b) return false;
+  const alterName = spielerName, altX = BOOT.x;
+  BOOT.x = b.x; b.x = altX; b.z = BOOT.z; b.tot = true; b.sinkt = 0;
+  raeumeBoot();
+  besetzeBoot(11);
+
+  // Dein neuer Mann: sein Platz, seine Ausrüstung
+  if (tot) vermerkeGefallen(alterName);
+  const n = KAMERAD_NAME(); spielerName = n.name; spieler.veteran = !!n.veteran;
+  spieler.bx = 0; spieler.bz = -2.85; spieler.vy = 0; spieler.liegt = false;
+  spieler.leben = 100; spieler.verwundet = false; spieler.verbunden = false; spieler.morphium = false; spieler.letzterTreffer = 99; spieler.hocke = 1;
+  nachladen = 0; arbeit = null; hatSpringfield = false; frischeAusruestung(true);
+  speichereStand();
+  melde(`Dein Boot ist verloren. Du bist jetzt ${spielerName} im Boot nebenan.`, 5);
+  return true;
+}
+// Ein Boot der nächsten Welle: fährt die letzten Sekunden an, die Rampe fällt, es geht von vorn über den Strand
+function neueWelleImBoot() {
+  raeumeBoot();
+  for (const s of bootSperren) s.aktiv = false;
+  bootSperren = [];
+  BOOT.welle = (BOOT.welle || 1) + 1; BOOT.zurueck = false; BOOT.klappeOffen = false; BOOT.rampeWinkel = 0;
+  BOOT.lage = Math.random() < 0.5 ? "ruhig" : "feuer"; BOOT.volltrefferVor = -1;
+  rampeUnten = false; bootZeit = FAHRT - 25;
+  spieler.imBoot = true; spieler.bx = 0; spieler.bz = -2.85; spieler.liegt = false; spieler.hocke = 1; spieler.vy = 0;
+  besetzeBoot(6);
+}
+
+// ===================== Flammenwerfer =====================
+
+// Der Flammenwerfer-Trupp sollte Scharten und Bunker ausbrennen. Ist der Draht offen, arbeitet sich der Mann zu den Stellungen
+// vor; auf 20 m schickt er einen Flammenstoß hinein. Der M2 hatte Brennstoff für rund zehn Sekunden – hier vier Stöße.
+// Gesprengt werden muss ein ausgebrannter Bunker trotzdem.
+function flammenZiele() {
+  const ziele = [];
+  for (const [B, gruppe] of [[BUNKER, "bunker"], [BUNKER2, "bunker2"]]) {
+    if (!B.gesprengt && FEINDE.some(f => f.gruppe === gruppe && f.lebt)) ziele.push({x: B.scharte.x, y: B.scharte.y, z: B.scharte.z, gruppe, name: B.name, B});
+  }
+  for (const f of FEINDE) if (f.lebt && (f.art === "mg" || f.gruppe === "ring" || f.gruppe === "nest")) ziele.push({x: f.g.position.x, y: f.g.position.y + 1, z: f.g.position.z, f});
+  return ziele;
+}
+function bewegeFlammenwerfer(dt) {
+  if (levelJetzt() !== 0) return;
+  for (const gi of GIS) {
+    if (gi.g.userData.rolle !== "flammenwerfer" || gi.zustand === "gefallen" || gi.zustand === "boot" || !gi.g.visible) continue;
+    if (gi.brennstoff === undefined) gi.brennstoff = 4;
+    if (gi.brennstoff <= 0) continue;
+    gi.flammPause = (gi.flammPause || 0) - dt;
+    const ziele = flammenZiele();
+    if (!ziele.length) continue;
+
+    // Weg frei: einmal zur nächsten Stellung vorarbeiten, durch die nächste Gasse im Draht
+    if (drahtOffen && !gi.flammAuftrag && gi.z < -50) {
+      const ziel = ziele.filter(q => q.B).sort((a, b) => Math.hypot(a.x - gi.x, a.z - gi.z) - Math.hypot(b.x - gi.x, b.z - gi.z))[0] || ziele[0];
+      const gasse = GASSEN.slice().sort((a, b) => Math.abs(a - gi.x) - Math.abs(b - gi.x))[0];
+      gi.flammAuftrag = true; gi.stufe = 99; gi.vor = true; gi.fest = false; gi.zustand = "lauf";
+      gi.ziele = [{x: gasse, z: -60.3}, {x: gasse, z: -73}, {x: ziel.x + (ziel.B ? ziel.B.s : 0) * 10, z: ziel.z + 12, deckung: true, bleib: true}];
+    }
+
+    // Auf 20 m: Flammenstoß in Scharte oder Nest
+    if (gi.flammPause > 0) continue;
+    const ziel = ziele.find(q => Math.hypot(q.x - gi.x, q.z - gi.z) < 20);
+    if (!ziel) continue;
+    gi.flammPause = 5; gi.brennstoff--;
+    const p = gi.g.position, dx = ziel.x - p.x, dy = ziel.y - (p.y + 1.2), dz = ziel.z - p.z, d = Math.hypot(dx, dz) || 1;
+    gi.g.rotation.y = Math.atan2(dx, dz);
+    for (let k = 0; k < 26; k++) { const t = k / 26; teilchen(p.x + dx * t, p.y + 1.2 + dy * t + Math.sin(t * 3.1) * 0.6, p.z + dz * t, k % 3 ? 0xff7a1a : 0xffd36a, 0.35 + t * 0.5, 0.5, dx / d * 2, 0.6, dz / d * 2, 0.5, 0.8); }
+    knallExplosion(ziel.x, ziel.z, 0.5);
+    feuer(ziel.x, ziel.B ? ziel.y - 1.0 : Math.max(hoehe(ziel.x, ziel.z), ziel.y - 1) + 0.1, ziel.z, 0.7, 14);
+    if (ziel.B) {
+      for (const f of FEINDE) if (f.gruppe === ziel.gruppe && f.lebt) toete(f, "feuer");
+      melde(`${gi.name || "Der Flammenwerfer"} brennt die ${ziel.name} aus.`, 4);
+    } else {
+      toete(ziel.f, "feuer");
+      if (Math.hypot(gi.x - spieler.x, gi.z - spieler.z) < 60) melde(`${gi.name || "Der Flammenwerfer"} brennt ein MG-Nest aus.`, 3);
+    }
+  }
+}
+
+// ===================== Sanitäter auf Ruf =====================
+
+// Verwundete riefen „Medic!“, und die Sanitäter kamen zu ihnen – oft mitten im Feuer, viele fielen dabei.
+// H ruft einen Sanitäter in der Nähe (bis 90 m); ist keiner da, legst du selbst das Verbandspäckchen an.
+let sanEinsatz = null;
+function rufeSanitaeter() {
+  if (sanEinsatz) { melde("Der Sanitäter ist unterwegs.", 1.5); return true; }
+  if (spieler.imBoot || STERBEN || !(REAL ? spieler.verwundet && !spieler.morphium : spieler.leben < 100)) return false;
+
+  // Der Sanitäter am Kiesdamm hilft, wer zu ihm kommt
+  const amDamm = VERWUNDETE.find(v => v.art === "sanitaeter" && !v.ertrunken && Math.hypot(v.x - spieler.x, v.z - spieler.z) < 3);
+  const san = GIS.filter(g => g.g.userData.rolle === "sanitaeter" && (g.zustand === "lauf" || g.zustand === "deckung") && g.g.visible && Math.hypot(g.x - spieler.x, g.z - spieler.z) < 90)
+    .sort((a, b) => Math.hypot(a.x - spieler.x, a.z - spieler.z) - Math.hypot(b.x - spieler.x, b.z - spieler.z))[0];
+  if (!amDamm && !san) return false;
+  ruf(["Medic!", "Medic! Over here!"], 0);
+  if (amDamm) { sanEinsatz = {statisch: amDamm, behandelt: 0}; return true; }
+
+  sanEinsatz = {gi: san, zeit: 0, behandelt: 0, stufe: san.stufe, vor: san.vor};
+  san.stufe = 99; san.vor = true; san.fest = false; san.zustand = "lauf"; san.ziele = [{x: spieler.x, z: spieler.z + 0.9, bleib: true}];
+  melde("„Medic!“ – " + (san.name || "der Sanitäter") + " kommt zu dir. Bleib in Deckung.", 3);
+  return true;
+}
+function bewegeSanitaeter(dt) {
+  const E = sanEinsatz;
+  if (!E) return;
+  const gi = E.gi;
+
+  // Fällt er unterwegs oder fällst du, ist der Einsatz vorbei
+  if (STERBEN) { sanEinsatz = null; return; }
+  if (gi && gi.zustand === "gefallen") { sanEinsatz = null; melde((gi.name || "Der Sanitäter") + " ist auf dem Weg zu dir gefallen.", 4); return; }
+  const sx = gi ? gi.x : E.statisch.x, sz = gi ? gi.z : E.statisch.z, d = Math.hypot(sx - spieler.x, sz - spieler.z);
+
+  // Unterwegs: das Ziel wandert mit dir; nach einer Minute gibt er auf
+  if (gi && d > 1.6) {
+    E.behandelt = 0; E.zeit += dt;
+    if (E.zeit > 60) { sanEinsatz = null; gi.stufe = E.stufe; gi.vor = E.vor; melde("Der Sanitäter kommt nicht zu dir durch.", 3); return; }
+    if (gi.zustand === "deckung") { gi.zustand = "lauf"; gi.fest = false; }
+    gi.ziele = [{x: spieler.x, z: spieler.z + 0.9, bleib: true}];
+    return;
+  }
+  if (!gi && d > 3) { sanEinsatz = null; return; }
+
+  // Behandeln: knien, Sulfapulver, Verband, Morphium – fünf Sekunden
+  if (gi) { gi.zustand = "deckung"; gi.fest = true; gi.ziele = []; gi.g.rotation.y = Math.atan2(spieler.x - gi.x, spieler.z - gi.z); }
+  if (E.behandelt === 0) melde("Der Sanitäter verarztet dich …", 2.5);
+  E.behandelt += dt;
+  if (E.behandelt < 5) return;
+  sanEinsatz = null;
+  if (gi) { gi.stufe = E.stufe; gi.vor = E.vor; }
+  if (REAL) { spieler.verbunden = true; spieler.morphium = true; melde("Sulfapulver, Verband, Morphium. Die Blutung steht, der Schmerz lässt nach – verwundet bist du trotzdem.", 4); }
+  else { spieler.leben = 100; melde("Verarztet. Weiter geht's.", 3); }
+  zeigeMunition();
+}
+
 // ===================== Spielstand =====================
 
 // Gespeichert wird je erreichtem Abschnitt: Abschnitt, Tageszeit, Wetter, Realismus und der Mann, mit dem man spielt.
@@ -653,7 +940,7 @@ function speichereStand(abschnitt) {
   const url = new URL(location.href);
   url.searchParams.set("abschnitt", n);
   for (const k of ["fortsetzen", "melden"]) url.searchParams.delete(k);
-  const stand = {abschnitt: n, suche: url.search, name: spielerName, veteran: !!spieler.veteran, wann: Date.now()};
+  const stand = {abschnitt: n, suche: url.search, name: spielerName, veteran: !!spieler.veteran, springfield: hatSpringfield, wann: Date.now()};
   try { localStorage.setItem(STAND_SPEICHER, JSON.stringify(stand)); } catch (e) {}
 }
 function loescheStand() { try { localStorage.removeItem(STAND_SPEICHER); } catch (e) {} }

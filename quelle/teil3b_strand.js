@@ -168,7 +168,7 @@ function bewegeVerwundete(dt) {
     const u = v.g.userData, t = laufzeit + v.phase;
     // Die Flut kommt über die Verwundeten, die nicht mehr wegkommen
     if (v.ertrunken) continue;
-    if (v.art !== "sanitaeter" && PEGEL - hoehe(v.x, v.z) > 0.3) { v.ertrunken = true; continue; }
+    if (v.art !== "sanitaeter" && pegelBei(v.x, v.z) - hoehe(v.x, v.z) > 0.3) { v.ertrunken = true; continue; }
     if (Math.abs(v.x - spieler.x) > 90 || Math.abs(v.z - spieler.z) > 90) continue;
 
     if (v.art === "winkt") {
